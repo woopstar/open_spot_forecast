@@ -451,4 +451,5 @@ def test_the_source_refreshes_from_yesterday() -> None:
 
 def test_germany_and_the_netherlands_do_not_use_it() -> None:
     assert {"DK1", "DK2", "SE3", "FI"} <= ENTSOE_LOAD_REGIONS
-    assert not {"DE", "NL"} & ENTSOE_LOAD_REGIONS
+    # CZ unmeasured: off until scripts/backtest.py --region CZ says otherwise
+    assert not {"DE", "NL", "CZ"} & ENTSOE_LOAD_REGIONS

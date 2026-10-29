@@ -237,7 +237,8 @@ the minimum at 03:00, the maximum at 11:30 and 19:00 and
 (`entsoe_load`) holds the week-ahead forecasts ENTSO-E published for the
 training window's days too, so training and prediction see the same
 source, as #17 and #23 require. Without a key, and in DE and NL (where
-EpexPredictor's backtests found it hurts; `ENTSOE_LOAD_REGIONS` in
+EpexPredictor's backtests found it hurts) and CZ (unmeasured;
+`scripts/backtest.py --region CZ` to decide; `ENTSOE_LOAD_REGIONS` in
 `const.py`), it is NaN in every row. A week-ahead forecast published once
 a week may not reach day 7; those slots are NaN too.
 
@@ -437,7 +438,8 @@ Jutland is windy. The single-stage model only sees DK1's own inputs.
 With the option **Cross-border model** (options flow, on by default since
 #122; for
 DK1 and DK2, the regions in `NEIGHBOURS` in `const.py`: DK1 → DE, NL, NO2,
-SE3, DK2; DK2 → DK1, DE, SE4) the model is trained in two stages, after
+SE3, DK2; DK2 → DK1, DE, SE4; CZ → DE (provisional: structural, unmeasured —
+see below) the model is trained in two stages, after
 EpexPredictor (`pricepredictor.py` `get_cross_features`, BSD-3-Clause,
 reimplemented in `ml/cross_border.py`):
 
@@ -507,8 +509,11 @@ horizon in the backtest (see [Backtesting](#backtesting)). 16 live days with
 it (see [Live accuracy](#live-accuracy-94)) found the training cost
 acceptable on a real instance, so new entries and entries that never saved
 the option get it; the options flow still turns it off. It only applies in
-`NEIGHBOURS` (DK1, DK2); other regions are single-stage whatever the
-option says.
+`NEIGHBOURS` (DK1, DK2, CZ); other regions are single-stage whatever the
+option says. The CZ → DE pair is provisional: no backtest has measured it
+yet (`scripts/backtest.py --region CZ --cross-border`); CZ also
+interconnects with AT, PL and SK, which are not OSF regions and so cannot be
+modelled.
 
 ## Near-Term Model (#135)
 
@@ -1857,7 +1862,8 @@ without the gas price, `after` with it (`--gas`). Recorded 2026-09-27.
 | FR     |      2.58 / 2.78 / 2.89 |     2.43 / 2.67 / 2.77 | on             |
 
 A region gets the gas price (`GAS_PRICE_REGIONS`) where it lowers the MAE
-at every horizon. Since #202 the model sees the price as a band and FI is
+at every horizon. CZ is off until `scripts/backtest.py --region CZ` measures
+it. Since #202 the model sees the price as a band and FI is
 off too (see [Gas price bands](#gas-price-bands-202)); the numbers of this
 section are those of the price itself, with a 60-day window. Which price, on DK1 / DE / BE (1d / 2d / 3d MAE, same
 period):
