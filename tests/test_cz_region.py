@@ -18,6 +18,7 @@ from custom_components.open_spot_forecast.const import (
     NEIGHBOURS,
     PREDBAT_UNIT_CENT,
     REGIONS,
+    TRAINING_DAYS_OPTIONS,
     WEATHER_POINTS,
     ENTSOE_LOAD_REGIONS,
 )
@@ -76,3 +77,9 @@ def test_cz_predbat_values_are_halere() -> None:
     unit, factor = predbat_unit("CZK")
     assert unit == PREDBAT_UNIT_CENT
     assert factor == pytest.approx(100.0)
+
+
+def test_365_day_window_is_offered() -> None:
+    """A full year of 15-minute history exists for CZ (since 1.10.2025): the
+    previous winter and every holiday, which a 180-day window never sees."""
+    assert 365 in TRAINING_DAYS_OPTIONS
