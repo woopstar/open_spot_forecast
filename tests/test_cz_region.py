@@ -60,9 +60,11 @@ def test_cz_cross_border_pair_is_germany() -> None:
     assert all(zone in REGIONS and zone in WEATHER_POINTS for zone in NEIGHBOURS["CZ"])
 
 
-def test_cz_gas_and_load_stay_off_until_measured() -> None:
-    assert "CZ" not in GAS_PRICE_REGIONS
-    assert "CZ" not in ENTSOE_LOAD_REGIONS
+def test_cz_gas_is_on_as_the_level_feature() -> None:
+    """The 365-day window reaches into last year's cheap regime: the gas
+    price carries the level so the long window can learn the shape."""
+    assert "CZ" in GAS_PRICE_REGIONS
+    assert "CZ" not in ENTSOE_LOAD_REGIONS  # still unmeasured
 
 
 def test_cz_public_holidays() -> None:
