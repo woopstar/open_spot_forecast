@@ -47,7 +47,7 @@ def wind_speed_to_ms(value: Any, unit: str | None) -> float | None:
     """
     try:
         speed = float(value)
-    except ValueError, TypeError:
+    except (ValueError, TypeError):
         return None
     try:
         return float(
@@ -99,7 +99,7 @@ def _item_sample(item: Any) -> PriceSample | None:
         return None
     try:
         value = float(price)
-    except ValueError, TypeError:
+    except (ValueError, TypeError):
         _LOGGER.debug("Ignoring price item with a non-numeric price: %s", item)
         return None
     return start, _parse_time(item.get("end")), value
@@ -195,7 +195,7 @@ class SensorReader:
 
         try:
             return float(state.state)
-        except ValueError, TypeError:
+        except (ValueError, TypeError):
             _LOGGER.debug("Sensor %s state '%s' is not numeric", entity_id, state.state)
             return None
 
@@ -248,7 +248,7 @@ class SensorReader:
         # Current price
         try:
             result["current_price"] = float(state.state)
-        except ValueError, TypeError:
+        except (ValueError, TypeError):
             _LOGGER.debug("Stromligning sensor state is not numeric")
 
         # Log all available attributes for debugging

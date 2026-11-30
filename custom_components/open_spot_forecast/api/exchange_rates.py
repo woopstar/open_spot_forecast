@@ -34,7 +34,7 @@ def parse_ecb_csv(text: str) -> dict[date, float]:
     for row in csv.DictReader(io.StringIO(text)):
         try:
             rates[date.fromisoformat(row["TIME_PERIOD"])] = float(row["OBS_VALUE"])
-        except KeyError, TypeError, ValueError:
+        except (KeyError, TypeError, ValueError):
             continue
     return rates
 

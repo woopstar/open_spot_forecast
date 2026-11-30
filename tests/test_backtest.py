@@ -1,5 +1,7 @@
 """Tests for the dev-only rolling backtest (scripts/backtest.py, issue #34)."""
 
+from __future__ import annotations
+
 import io
 import json
 import math

@@ -91,7 +91,7 @@ def write_days(conn: sqlite3.Connection, entries: Iterable[dict[str, Any]]) -> i
         try:
             rows = day_rows(entry)
             bounds = _day_bounds(date.fromisoformat(str(entry.get("date"))))
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             continue
         conn.execute(f"DELETE FROM spot_prices WHERE {_IN_DAY}", bounds)  # noqa: S608
         conn.executemany(
@@ -157,7 +157,7 @@ def migrate_price_history_to_rows(conn: sqlite3.Connection) -> None:
     for day, prices_json in conn.execute("SELECT date, prices FROM price_history"):
         try:
             entries.append({"date": day, "prices": json.loads(prices_json)})
-        except TypeError, ValueError:
+        except (TypeError, ValueError):
             continue
     moved = write_days(conn, entries)
     conn.execute("DELETE FROM price_history")

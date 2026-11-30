@@ -9,6 +9,8 @@ is not known for a slot is ``None`` in the row and NaN in the model input;
 it is never replaced by an invented value.
 """
 
+from __future__ import annotations
+
 import logging
 import math
 from collections.abc import Iterable
@@ -132,7 +134,7 @@ def optional_float(value: Any) -> float | None:
         return None
     try:
         number = float(value)
-    except ValueError, TypeError:
+    except (ValueError, TypeError):
         return None
     return number if math.isfinite(number) else None
 

@@ -5,6 +5,8 @@ with made-up prices (Smartere Elforbrug's forecasts may not be redistributed),
 and ``urlopen`` is replaced where a request is made.
 """
 
+from __future__ import annotations
+
 import io
 import json
 import math

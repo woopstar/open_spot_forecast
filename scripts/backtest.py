@@ -24,6 +24,8 @@ The optional LightGBM reference row needs
 ``pip install -r requirements_backtest.txt``.
 """
 
+from __future__ import annotations
+
 import argparse
 import csv
 import importlib.util

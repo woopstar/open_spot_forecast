@@ -57,7 +57,7 @@ def extract_latest_known_timestamp(
             dt = dt_util.as_utc(dt)
             if latest is None or dt > latest:
                 latest = dt
-        except ValueError, TypeError:
+        except (ValueError, TypeError):
             continue
 
     if latest is not None:

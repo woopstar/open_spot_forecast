@@ -93,7 +93,7 @@ class OutageSource(ABC):
             )
             try:
                 parts = [parse_utc(part) for part in json.loads(stored or "")]
-            except ValueError, TypeError:
+            except (ValueError, TypeError):
                 parts = []
             if len(parts) == 3 and all(parts):
                 self._state = (parts[0], parts[1], parts[2])  # type: ignore[assignment]

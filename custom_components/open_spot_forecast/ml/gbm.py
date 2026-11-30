@@ -1,5 +1,7 @@
 """Histogram-based gradient boosting regressor in pure NumPy (the price model)."""
 
+from __future__ import annotations
+
 import logging
 import time
 from collections.abc import Iterator

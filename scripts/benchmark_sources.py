@@ -29,6 +29,8 @@ they are never stored, printed or put in a URL. Not shipped with the
 integration.
 """
 
+from __future__ import annotations
+
 import json
 import os
 import sqlite3
@@ -307,7 +309,7 @@ def backfill_smartere(
             )
             try:
                 forecast = parse_smartere(fetch(url, None, None), region, committed)
-            except ValueError, KeyError, TypeError:
+            except (ValueError, KeyError, TypeError):
                 # A commit with an unreadable file: nothing to score
                 store.mark_backfilled("smartere", sha)
                 continue

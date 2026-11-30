@@ -585,7 +585,7 @@ class ModelMixin(PredictorBase):
                 # Clamp: the current slot started in the past (.days == -1)
                 days_ahead = max(0, (dt - dt_util.now()).days)
                 confidence -= days_ahead * 0.05
-            except ValueError, TypeError:
+            except (ValueError, TypeError):
                 pass
 
         return max(0.3, min(1.0, confidence))

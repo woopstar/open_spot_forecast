@@ -4,6 +4,8 @@ With external forecast sensors configured (#120), each sensor's ``external``
 attribute holds the same metric for every recorded source in its bucket.
 """
 
+from __future__ import annotations
+
 from typing import Any
 
 from homeassistant.components.sensor import SensorEntity, SensorStateClass

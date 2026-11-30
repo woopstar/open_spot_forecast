@@ -163,7 +163,7 @@ class OutageIndex:
             try:
                 version = int(row.get("version"))  # type: ignore[arg-type]
                 status = int(row.get("status"))  # type: ignore[arg-type]
-            except TypeError, ValueError:
+            except (TypeError, ValueError):
                 continue
             if not isinstance(message_id, str) or published is None:
                 continue
