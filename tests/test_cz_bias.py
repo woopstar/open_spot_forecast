@@ -14,7 +14,6 @@ from unittest.mock import Mock, patch
 
 import pytest
 
-
 from custom_components.open_spot_forecast.const import (
     BIAS_POOL_MIN_SAMPLES,
     BIAS_POOL_SHRINK,
