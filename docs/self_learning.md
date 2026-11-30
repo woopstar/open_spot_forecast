@@ -48,12 +48,14 @@ actual confirmed prices. This self-learning loop runs every 15 minutes.
 Each 15-minute slot (0-95) can have an additive offset per lead-time bucket
 (see [Lead-Time Accuracy](#lead-time-accuracy)), in the price unit
 (currency/kWh): the mean of the raw model's recent errors in that bucket (#15,
-#118, #203). **No bucket is corrected since #206**: on 14 days of a live DK1
-instance every trailing offset, per slot or pooled, raised the error (see
-[Which buckets](#which-buckets)). `BIAS_WINDOW_DAYS` is empty, the
-predictions are the raw model output and their stored `bias_offset` is `0.0`.
-The mechanism below stays, measured and tested, so a bucket is corrected
-again by listing it with its window.
+#118, #203). **No bucket is corrected by default since #206**: on 14 days of
+a live DK1 instance every trailing offset, per slot or pooled, raised the
+error (see [Which buckets](#which-buckets)). `BIAS_WINDOW_DAYS` is empty, so
+other regions get the raw model output and store `bias_offset` = `0.0`. The
+CZ zone is the one exception (see [Czech zone](#czech-zone-cz)): its bias is
+persistent enough that a pooled, shrunk offset helps. The mechanism below
+stays, measured and tested, so a bucket is corrected again by listing it
+with its window.
 
 ```
 raw_error            = stored_price + stored_bias_offset - actual
@@ -63,7 +65,8 @@ corrected            = raw_prediction - offset[slot][bucket]
 
 - `offset > 0` → model overpredicts → subtract
 - `offset < 0` → model underpredicts → add
-- no offset → the prediction is unchanged (every bucket since #206)
+- no offset → the prediction is unchanged (every bucket in the regions left
+  uncorrected since #206)
 
 (`ml/bias.py`: `BIAS_WINDOW_DAYS`, `add_raw_errors()`, `window_offset()`,
 `BiasMixin`.)
@@ -87,6 +90,32 @@ its window: after days without a match (the instance was off, the price
 source was down) it is dropped, not kept. An instance upgraded to #206 drops
 its offsets at its first forecast run the same way, and the windows of the
 buckets that are no longer listed at the slot's next match.
+
+### Czech zone (CZ)
+
+CZ's live day-ahead evaluation (2026-11-23/30, 667 slots) under-predicts at
+every lead time: mean error −0.64 CZK/kWh at 12 h, −0.73 at 24 h and −0.78
+at 48 h; MAE 0.67/0.89/0.97 CZK/kWh. The miss is worst in the high-price
+regime (actual 8–10 CZK/kWh: −0.97; above 10: −1.95), and the daily bias
+moves less than DK1's — a one-day pooled mean of yesterday's raw errors
+helps.
+
+`BIAS_WINDOW_DAYS_BY_REGION` therefore lists `day_1`, `day_2` and `day_3`
+for CZ with a one-day window. Unlike the legacy per-slot offsets, CZ pools
+all 96 slots of a bucket into one offset per bucket, requires
+`BIAS_POOL_MIN_SAMPLES` (48) errors and applies `BIAS_POOL_SHRINK` (0.5) to
+the mean:
+
+```
+offset[bucket] = 0.5 * mean(raw_error of all slots, previous measured day, bucket)
+corrected      = raw_prediction - offset[bucket]
+```
+
+`day_4_plus` is left uncorrected. A walk-forward check on the live day-ahead
+series (offset applied to the next day, 24–30 November) reduced MAE from
+0.982 to 0.806 CZK/kWh (−18%); a constant +0.73 CZK/kWh would only be an
+in-sample shortcut and is not used. A patched `BIAS_WINDOW_DAYS` still takes
+precedence in tests, so DK1's legacy scenario is unchanged.
 
 ### Which buckets
 
