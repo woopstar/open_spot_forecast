@@ -97,17 +97,19 @@ CZ's live day-ahead evaluation (2026-11-23/30, 667 slots) under-predicts at
 every lead time: mean error −0.64 CZK/kWh at 12 h, −0.73 at 24 h and −0.78
 at 48 h; MAE 0.67/0.89/0.97 CZK/kWh. The miss is worst in the high-price
 regime (actual 8–10 CZK/kWh: −0.97; above 10: −1.95), and the daily bias
-moves less than DK1's — a one-day pooled mean of yesterday's raw errors
-helps.
+moves less than DK1's — a pooled mean of recent raw errors helps.
 
 `BIAS_WINDOW_DAYS_BY_REGION` therefore lists `day_1`, `day_2` and `day_3`
-for CZ with a one-day window. Unlike the legacy per-slot offsets, CZ pools
-all 96 slots of a bucket into one offset per bucket, requires
-`BIAS_POOL_MIN_SAMPLES` (48) errors and applies `BIAS_POOL_SHRINK` (0.5) to
-the mean:
+for CZ. A stress test over the live evaluation rows (1506 slots,
+2026-11-25/30) found a one-day window with shrinkage 0.5 best for `day_2`
+(MAE 0.737 → 0.665) and `day_3` (0.801 → 0.737). The 12 h `day_1` snapshot
+keeps only ~24 slots/day, so it needs a two-day window to reach
+`BIAS_POOL_MIN_SAMPLES` (48) — with a one-day window its offset could never
+populate. Unlike the legacy per-slot offsets, CZ pools all slots of a bucket
+into one offset per bucket and applies `BIAS_POOL_SHRINK` (0.5) to the mean:
 
 ```
-offset[bucket] = 0.5 * mean(raw_error of all slots, previous measured day, bucket)
+offset[bucket] = 0.5 * mean(raw_error of all slots, recent measured days, bucket)
 corrected      = raw_prediction - offset[bucket]
 ```
 

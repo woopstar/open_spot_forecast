@@ -1431,10 +1431,11 @@ than no correction (tables in
 is corrected by default and "with" equals "without" in later exports. The CZ
 instance is the exception (#233): its live day-ahead evaluation of
 2026-11-23/30 (667 slots) under-predicts by −0.64 CZK/kWh at 12 h, −0.73 at
-24 h and −0.78 at 48 h (MAE 0.67/0.89/0.97), and a one-day pooled offset of
-half the previous day's mean raw error cuts the walk-forward MAE from 0.982
-to 0.806 (−18%). `BIAS_WINDOW_DAYS_BY_REGION` enables that for CZ's
-`day_1`/`day_2`/`day_3` only; see
+24 h and −0.78 at 48 h (MAE 0.67/0.89/0.97), and pooled offsets of half the
+recent mean raw error cut the walk-forward MAE from 0.982 to 0.806 (−18%).
+`BIAS_WINDOW_DAYS_BY_REGION` enables that for CZ's `day_1`/`day_2`/`day_3`
+only: `day_2`/`day_3` use a one-day window, `day_1` a two-day window because
+its 12 h snapshot has only ~24 slots/day. See
 [Czech zone](self_learning.md#czech-zone-cz).
 
 **Second DK1 export, the cross-border model on (2026-10-13 to 2026-10-28,

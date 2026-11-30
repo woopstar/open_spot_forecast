@@ -57,7 +57,7 @@ def _metrics(days: dict[date, list[tuple[int, float]]]) -> dict[int, dict]:
 def test_only_cz_has_pooled_bias_windows() -> None:
     assert bias.bias_windows("CZ") == BIAS_WINDOW_DAYS_BY_REGION["CZ"]
     assert bias.bias_windows("DK1") == {}
-    assert set(BIAS_WINDOW_DAYS_BY_REGION["CZ"]) == {"day_1", "day_2", "day_3"}
+    assert BIAS_WINDOW_DAYS_BY_REGION["CZ"] == {"day_1": 2, "day_2": 1, "day_3": 1}
 
 
 def test_pooled_offset_is_the_shrunk_mean_of_recent_raw_errors() -> None:

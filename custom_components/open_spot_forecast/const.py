@@ -408,7 +408,9 @@ BIAS_FALLBACK_BUCKET = LEAD_TIME_BUCKETS[0][0]
 # yesterday's raw errors across all slots, shrunk towards zero (#233). Every
 # other region keeps the shipped, uncorrected behaviour.
 BIAS_WINDOW_DAYS_BY_REGION: dict[str, dict[str, int]] = {
-    "CZ": {"day_1": 1, "day_2": 1, "day_3": 1},
+    # day_1 is the 12 h snapshot: ~24 slots/day, so two days are needed to
+    # reach BIAS_POOL_MIN_SAMPLES; day_2/day_3 have ~96 slots/day.
+    "CZ": {"day_1": 2, "day_2": 1, "day_3": 1},
 }
 BIAS_POOL_MIN_SAMPLES = 48
 BIAS_POOL_SHRINK = 0.5
