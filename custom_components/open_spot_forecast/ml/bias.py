@@ -31,7 +31,13 @@ from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
 from typing import Any
 
-from ..const import BIAS_FALLBACK_BUCKET
+from ..const import (
+    BIAS_FALLBACK_BUCKET,
+    BIAS_POOL_MIN_SAMPLES,
+    BIAS_POOL_SHRINK,
+    BIAS_WINDOW_DAYS_BY_REGION,
+    SLOTS_PER_HOUR,
+)
 from .base import PredictorBase
 from .lead_time import raw_bucket_errors
 
@@ -46,11 +52,66 @@ MIN_BIAS_SAMPLES = 3
 RAW_ERRORS_KEY = "raw_errors"
 
 
+def bias_windows(region: str) -> dict[str, int]:
+    """Return the buckets to correct for ``region``.
+
+    A patched, non-empty module global (tests, or a manual override) wins: it
+    is the legacy per-slot behaviour. Otherwise a region may opt in through
+    ``BIAS_WINDOW_DAYS_BY_REGION`` (#233).
+    """
+    if BIAS_WINDOW_DAYS:
+        return BIAS_WINDOW_DAYS
+    return BIAS_WINDOW_DAYS_BY_REGION.get(region, {})
+
+
+def pooled_offsets(
+    metrics: Mapping[int, Mapping[str, Any]],
+    today: date,
+    windows: Mapping[str, int],
+) -> dict[str, float]:
+    """Return offsets pooled over every slot and shrunk towards zero (#233).
+
+    The CZ bias persists across the whole day but not at any single slot
+    long enough for a per-slot offset: the live day-ahead bias at 12/24/48 h
+    was -0.64/-0.73/-0.78 CZK/kWh on 2026-11-23/30. A shrunk mean of the
+    recent raw errors of all slots follows that pooled bias without chasing
+    the noise of one slot.
+
+    Args:
+        metrics: ``{slot: error_metrics}`` for the predictor.
+        today: The local date the offsets are used on.
+        windows: ``{bucket: window in days}``, from ``bias_windows``.
+
+    Returns:
+        ``{bucket: offset}``; a bucket without enough fresh errors is absent.
+    """
+    offsets: dict[str, float] = {}
+    for bucket, window_days in windows.items():
+        oldest = (today - timedelta(days=window_days)).isoformat()
+        today_key = today.isoformat()
+        days: dict[str, list[float]] = {}
+        for slot_metrics in metrics.values():
+            raw = (slot_metrics.get(RAW_ERRORS_KEY) or {}).get(bucket) or {}
+            for key, (samples, total) in raw.items():
+                # Today's slots have not arrived yet; their error is unknown.
+                if not (oldest <= key < today_key):
+                    continue
+                row = days.setdefault(key, [0.0, 0.0])
+                row[0] += float(samples)
+                row[1] += float(total)
+        recent = [days[key] for key in sorted(days)][-window_days:]
+        samples = sum(row[0] for row in recent)
+        if samples >= BIAS_POOL_MIN_SAMPLES:
+            offsets[bucket] = BIAS_POOL_SHRINK * sum(row[1] for row in recent) / samples
+    return offsets
+
+
 def add_raw_errors(
     metrics: dict[str, Any],
     predictions: list[dict[str, Any]],
     actual_price: float,
     day: date,
+    region: str = "",
 ) -> None:
     """Add the matched predictions' raw errors to a slot's bias windows.
 
@@ -64,10 +125,12 @@ def add_raw_errors(
         predictions: Stored prediction rows matched for the slot.
         actual_price: The slot's actual price.
         day: The slot's local date.
+        region: Bidding zone, for the region's opted-in buckets (#233).
     """
     windows = metrics.setdefault(RAW_ERRORS_KEY, {})
+    enabled = bias_windows(region)
     for bucket, pairs in raw_bucket_errors(predictions, actual_price).items():
-        if bucket not in BIAS_WINDOW_DAYS:
+        if bucket not in enabled:
             continue
         days = windows.setdefault(bucket, {})
         samples, total = days.get(day.isoformat(), (0, 0.0))
@@ -76,9 +139,9 @@ def add_raw_errors(
             total + sum(raw for raw, _corrected in pairs),
         ]
     for bucket in list(windows):
-        kept = sorted(windows[bucket])[-BIAS_WINDOW_DAYS.get(bucket, 0) :]
+        kept = sorted(windows[bucket])[-enabled.get(bucket, 0) :]
         windows[bucket] = {key: windows[bucket][key] for key in kept}
-        if bucket not in BIAS_WINDOW_DAYS:
+        if bucket not in enabled:
             del windows[bucket]
 
 
@@ -162,6 +225,20 @@ class BiasMixin(PredictorBase):
         """
         return predicted_price - (self._bias_offset(slot, bucket) or 0.0)
 
+    def _uses_pooled_bias(self) -> bool:
+        """Whether this region uses one offset per bucket for every slot."""
+        return bool(BIAS_WINDOW_DAYS_BY_REGION.get(self.region)) and not BIAS_WINDOW_DAYS
+
+    def _refresh_pooled_bias_offsets(self, today: date) -> None:
+        """Set the same, shrunk offset for every slot of the CZ zone (#233)."""
+        offsets = pooled_offsets(self.error_metrics, today, bias_windows(self.region))
+        if offsets:
+            self.bias_correction = {
+                slot: dict(offsets) for slot in range(24 * SLOTS_PER_HOUR)
+            }
+        else:
+            self.bias_correction.clear()
+
     def _update_bias_correction(self, slot: int, today: date) -> None:
         """Set a slot's offsets from its windows of raw errors as of ``today``.
 
@@ -173,6 +250,9 @@ class BiasMixin(PredictorBase):
             slot: 15-minute slot index (0-95)
             today: The local date the offsets are used on.
         """
+        if self._uses_pooled_bias():
+            self._refresh_pooled_bias_offsets(today)
+            return
         offsets = slot_offsets(self.error_metrics.get(slot) or {}, today)
         if offsets:
             self.bias_correction[slot] = offsets
@@ -186,5 +266,8 @@ class BiasMixin(PredictorBase):
         was down) the stored offsets describe an older bias: they are
         recomputed, and dropped where the window is stale.
         """
+        if self._uses_pooled_bias():
+            self._refresh_pooled_bias_offsets(today)
+            return
         for slot in set(self.error_metrics) | set(self.bias_correction):
             self._update_bias_correction(slot, today)

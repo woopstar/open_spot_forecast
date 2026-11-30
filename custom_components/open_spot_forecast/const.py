@@ -401,6 +401,17 @@ LEAD_TIME_WINDOW_DAYS = 30
 # prediction without a readable lead time, or for the slot already under way,
 # counts as this bucket's. No bucket uses another's offset (#203).
 BIAS_FALLBACK_BUCKET = LEAD_TIME_BUCKETS[0][0]
+# Per-slot offsets were turned off in #206: on the live DK1 export they chased
+# a bias that had already moved on. The CZ zone instead shows a persistent,
+# pooled negative bias at every lead time (2026-11-23/30: -0.64/-0.73/-0.78
+# CZK/kWh at 12/24/48 h), so CZ gets a conservative offset from the mean of
+# yesterday's raw errors across all slots, shrunk towards zero (#233). Every
+# other region keeps the shipped, uncorrected behaviour.
+BIAS_WINDOW_DAYS_BY_REGION: dict[str, dict[str, int]] = {
+    "CZ": {"day_1": 1, "day_2": 1, "day_3": 1},
+}
+BIAS_POOL_MIN_SAMPLES = 48
+BIAS_POOL_SHRINK = 0.5
 
 # External price forecasts recorded next to the model's own and scored per
 # lead time (#120): sensors with a forecast in their attributes (Stromligning's
