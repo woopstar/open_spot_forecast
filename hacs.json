@@ -4,5 +4,5 @@
   "homeassistant": "2026.10.0",
   "zip_release": true,
   "filename": "open_spot_forecast.zip",
-  "country": ["DK", "SE", "NO", "FI", "EE", "LT", "LV", "NL", "BE", "FR", "DE"]
+  "country": ["DK", "SE", "NO", "FI", "EE", "LT", "LV", "NL", "BE", "FR", "DE", "CZ"]
 }
