@@ -178,7 +178,7 @@ for the Stromligning entities in its `apps.yaml`: see
 ## Quick Start
 
 1. **Install** Open Spot Forecast via the Marketplace (Home Assistant 2026.11+), HACS or manually.
-2. **Configure** your region (DK1, DK2, SE3, SE4, NO2, FI, EE, LT, LV, NL, BE, FR, DE).
+2. **Configure** your region (DK1, DK2, SE3, SE4, NO2, FI, EE, LT, LV, NL, BE, FR, DE, CZ).
 3. **Choose a price source** — Stromligning's sensors (DK1/DK2, consumer
    prices with tariffs) or the day-ahead price (all regions, spot price +
    VAT; optionally an ENTSO-E API key as fallback, which also adds ENTSO-E's

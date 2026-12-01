@@ -209,6 +209,15 @@ REGIONS: dict[str, dict[str, str | float]] = {
         "entsoe": "10Y1001A1001A82H",
         "holidays": "DE",
     },
+    "CZ": {
+        "currency": "CZK",
+        "country": "Czechia",
+        "vat": 0.21,
+        "tz": "Europe/Prague",
+        "energy_charts": "CZ",
+        "entsoe": "10YCZ-CEPS-----N",
+        "holidays": "CZ",
+    },
 }
 
 # Countries whose public holidays differ by subdivision, and the subdivisions
@@ -241,26 +250,32 @@ HOLIDAY_SUBDIVISIONS: dict[str, tuple[str, ...]] = {
 # region's model can take the price forecasts of the zones its interconnectors
 # reach (DK1: Germany, the Netherlands (COBRA), NO2 (Skagerrak), SE3
 # (Konti-Skan) and DK2 (Great Belt); DK2: DK1, Germany (Kontek) and SE4
-# (Øresund)). On by default since #122: it trains extra models for every
-# neighbour (about 20 s per training on a live DK1 instance) for 14-18 % lower
-# MAE in the backtest
+# (Øresund); CZ: Germany — CZ also interconnects with AT, PL and SK, which are
+# not OSF regions and so cannot be modelled). CZ is provisional: the pair is
+# structural, but unlike DK1/DK2 no backtest has measured it yet (see
+# docs/ml_documentation.md → Cross-border model). On by default since #122: it
+# trains extra models for every neighbour (about 20 s per training on a live
+# DK1 instance) for 14-18 % lower MAE in the backtest
 CONF_CROSS_BORDER = "cross_border"
 DEFAULT_CROSS_BORDER = True
 NEIGHBOURS: dict[str, tuple[str, ...]] = {
     "DK1": ("DE", "NL", "NO2", "SE3", "DK2"),
     "DK2": ("DK1", "DE", "SE4"),
+    "CZ": ("DE",),
 }
 
 # Regions whose model uses ENTSO-E's week-ahead load forecast (#30) when an
 # ENTSO-E API key is configured. EpexPredictor's backtests found it hurts in
-# Germany and the Netherlands, so it stays off there
-ENTSOE_LOAD_REGIONS = frozenset(REGIONS) - {"DE", "NL"}
+# Germany and the Netherlands, so it stays off there. CZ is off until a
+# backtest measures it (scripts/backtest.py --region CZ)
+ENTSOE_LOAD_REGIONS = frozenset(REGIONS) - {"DE", "NL", "CZ"}
 
 # Regions whose model uses the natural-gas price (#28): gas plants often set
 # the marginal price. On where the backtest found a lower error at every
 # horizon; off in SE3 and the Baltics, where it did not, and in FI, where it
-# does not with the price as a band (#202; docs/ml_documentation.md)
-GAS_PRICE_REGIONS = frozenset(REGIONS) - {"SE3", "FI", "EE", "LT", "LV"}
+# does not with the price as a band (#202; docs/ml_documentation.md). CZ is
+# off until scripts/backtest.py --region CZ --gas measures it.
+GAS_PRICE_REGIONS = frozenset(REGIONS) - {"SE3", "FI", "EE", "LT", "LV", "CZ"}
 
 # Nord Pool publishes urgent market messages (UMMs, #123: planned and
 # unplanned outages of production units and interconnectors) for its own
@@ -389,6 +404,19 @@ LEAD_TIME_WINDOW_DAYS = 30
 # prediction without a readable lead time, or for the slot already under way,
 # counts as this bucket's. No bucket uses another's offset (#203).
 BIAS_FALLBACK_BUCKET = LEAD_TIME_BUCKETS[0][0]
+# Per-slot offsets were turned off in #206: on the live DK1 export they chased
+# a bias that had already moved on. The CZ zone instead shows a persistent,
+# pooled negative bias at every lead time (2026-11-23/30: -0.64/-0.73/-0.78
+# CZK/kWh at 12/24/48 h), so CZ gets a conservative offset from the mean of
+# yesterday's raw errors across all slots, shrunk towards zero (#309). Every
+# other region keeps the shipped, uncorrected behaviour.
+BIAS_WINDOW_DAYS_BY_REGION: dict[str, dict[str, int]] = {
+    # day_1 is the 12 h snapshot: ~24 slots/day, so two days are needed to
+    # reach BIAS_POOL_MIN_SAMPLES; day_2/day_3 have ~96 slots/day.
+    "CZ": {"day_1": 2, "day_2": 1, "day_3": 1},
+}
+BIAS_POOL_MIN_SAMPLES = 48
+BIAS_POOL_SHRINK = 0.5
 
 # External price forecasts recorded next to the model's own and scored per
 # lead time (#120): sensors with a forecast in their attributes (Stromligning's
@@ -447,6 +475,14 @@ WEATHER_POINTS: dict[str, tuple[tuple[float, float], ...]] = {
         (50.11, 8.68),
         (52.37, 9.73),
         (54.30, 6.60),
+    ),
+    # CZ: demand centres (Prague, Brno, Ostrava) plus Temelín nuclear and the
+    # southern solar farms (South Bohemia)
+    "CZ": (
+        (50.08, 14.44),
+        (49.20, 16.61),
+        (49.82, 18.26),
+        (49.18, 14.38),
     ),
 }
 

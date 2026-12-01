@@ -285,7 +285,8 @@ the minimum at 03:00, the maximum at 11:30 and 19:00 and
 (`entsoe_load`) holds the week-ahead forecasts ENTSO-E published for the
 training window's days too, so training and prediction see the same
 source, as #17 and #23 require. Without a key, and in DE and NL (where
-EpexPredictor's backtests found it hurts; `ENTSOE_LOAD_REGIONS` in
+EpexPredictor's backtests found it hurts) and CZ (unmeasured;
+`scripts/backtest.py --region CZ` to decide; `ENTSOE_LOAD_REGIONS` in
 `const.py`), it is NaN in every row. A week-ahead forecast published once
 a week may not reach day 7; those slots are NaN too.
 
@@ -485,7 +486,8 @@ Jutland is windy. The single-stage model only sees DK1's own inputs.
 With the option **Cross-border model** (options flow, on by default since
 #122; for
 DK1 and DK2, the regions in `NEIGHBOURS` in `const.py`: DK1 → DE, NL, NO2,
-SE3, DK2; DK2 → DK1, DE, SE4) the model is trained in two stages, after
+SE3, DK2; DK2 → DK1, DE, SE4; CZ → DE (provisional: structural, unmeasured —
+see below) the model is trained in two stages, after
 EpexPredictor (`pricepredictor.py` `get_cross_features`, BSD-3-Clause,
 reimplemented in `ml/cross_border.py`):
 
@@ -555,8 +557,11 @@ horizon in the backtest (see [Backtesting](#backtesting)). 16 live days with
 it (see [Live accuracy](#live-accuracy-94)) found the training cost
 acceptable on a real instance, so new entries and entries that never saved
 the option get it; the options flow still turns it off. It only applies in
-`NEIGHBOURS` (DK1, DK2); other regions are single-stage whatever the
-option says.
+`NEIGHBOURS` (DK1, DK2, CZ); other regions are single-stage whatever the
+option says. The CZ → DE pair is provisional: no backtest has measured it
+yet (`scripts/backtest.py --region CZ --cross-border`); CZ also
+interconnects with AT, PL and SK, which are not OSF regions and so cannot be
+modelled.
 
 ## Near-Term Model (#135)
 
@@ -1613,7 +1618,15 @@ corrected buckets by 0.24 and 0.36: the offsets of the last days chased a
 bias that had moved on. No window, pooled offset or shrinkage scored better
 than no correction (tables in
 [Bias Correction](self_learning.md#which-buckets)), so since #206 no bucket
-is corrected and "with" equals "without" in later exports.
+is corrected by default and "with" equals "without" in later exports. The CZ
+instance is the exception (#309): its live day-ahead evaluation of
+2026-11-23/30 (667 slots) under-predicts by −0.64 CZK/kWh at 12 h, −0.73 at
+24 h and −0.78 at 48 h (MAE 0.67/0.89/0.97), and pooled offsets of half the
+recent mean raw error cut the walk-forward MAE from 0.982 to 0.806 (−18%).
+`BIAS_WINDOW_DAYS_BY_REGION` enables that for CZ's `day_1`/`day_2`/`day_3`
+only: `day_2`/`day_3` use a one-day window, `day_1` a two-day window because
+its 12 h snapshot has only ~24 slots/day. See
+[Czech zone](self_learning.md#czech-zone-cz).
 
 **Second DK1 export, the cross-border model on (2026-10-13 to 2026-10-28,
 #122).** Taken 2026-10-28 13:32 UTC from an instance with the cross-border

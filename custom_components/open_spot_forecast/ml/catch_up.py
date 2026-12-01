@@ -82,7 +82,9 @@ class CatchUpMixin(PredictorBase):
                 # Pooled and per-lead-time errors of this slot (#118)
                 slot = hour * 4 + minute // 15
                 metrics = self.error_metrics.setdefault(slot, new_slot_metrics())
-                add_matched_errors(metrics, matching, actual_price, slot_start.date())
+                add_matched_errors(
+                    metrics, matching, actual_price, slot_start.date(), self.region
+                )
                 total_learned += len(matching)
 
                 self.record_lead_time_accuracy(matching, actual_price)
