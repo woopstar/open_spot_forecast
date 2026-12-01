@@ -72,6 +72,7 @@ def add_matched_errors(
     predictions: list[dict[str, Any]],
     actual_price: float,
     day: date,
+    region: str = "",
 ) -> None:
     """Add the matched predictions' errors to a slot's error metrics.
 
@@ -85,6 +86,7 @@ def add_matched_errors(
         predictions: Stored prediction rows matched for the slot.
         actual_price: The slot's actual price.
         day: The slot's local date.
+        region: Bidding zone, for the region's bias windows (#309).
     """
     for prediction in predictions:
         predicted_price = float(prediction.get("price", 0))
@@ -96,7 +98,7 @@ def add_matched_errors(
         metrics["actuals"].append(actual_price)
         metrics["count"] += 1
 
-    add_raw_errors(metrics, predictions, actual_price, day)
+    add_raw_errors(metrics, predictions, actual_price, day, region)
     # The per-bucket lists of corrected errors of before #203
     metrics.pop("bucket_errors", None)
     for key in _POOLED_KEYS:
@@ -409,7 +411,9 @@ class LearningMixin(PredictorBase):
             # for the same timestamp = more training data), pooled and per
             # lead-time bucket
             metrics = self.error_metrics.setdefault(target_slot, new_slot_metrics())
-            add_matched_errors(metrics, matching_predictions, actual_price, dt.date())
+            add_matched_errors(
+                metrics, matching_predictions, actual_price, dt.date(), self.region
+            )
 
             # Update the slot's bias offsets, one per lead-time bucket (#118)
             self._update_bias_correction(target_slot, dt.date())
