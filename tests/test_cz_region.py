@@ -2,10 +2,10 @@
 
 CZ clears in the coupled EU day-ahead market (SDAC/EUPHEMIA) via OTE; the
 day-ahead price comes from energy-charts.info (zone CZ, verified live) with
-ENTSO-E (EIC 10YCZ-CEPS-----N) as fallback. Gas and ENTSO-E load features stay
-off until scripts/backtest.py --region CZ measures them; the cross-border
-pair CZ → DE is structural (the physical interconnector) and provisional
-until measured.
+ENTSO-E (EIC 10YCZ-CEPS-----N) as fallback. The gas price is on as the level
+feature; the ENTSO-E load feature stays off until scripts/backtest.py
+--region CZ measures it. The cross-border pair CZ → DE is structural (the
+physical interconnector) and provisional until measured.
 """
 
 from collections.abc import Iterator
@@ -59,11 +59,11 @@ def test_cz_cross_border_pair_is_germany() -> None:
     assert all(zone in REGIONS and zone in WEATHER_POINTS for zone in NEIGHBOURS["CZ"])
 
 
-def test_cz_features_that_need_a_backtest_stay_off() -> None:
-    """Gas and ENTSO-E load stay off until scripts/backtest.py --region CZ
-    measures them, like every other region's unmeasured feature."""
-    assert "CZ" not in GAS_PRICE_REGIONS
-    assert "CZ" not in ENTSOE_LOAD_REGIONS
+def test_cz_gas_is_on_as_the_level_feature() -> None:
+    """A long training window reaches into last year's cheap regime: the gas
+    price carries the level so the window can learn the shape."""
+    assert "CZ" in GAS_PRICE_REGIONS
+    assert "CZ" not in ENTSOE_LOAD_REGIONS  # still unmeasured
 
 
 def test_cz_public_holidays() -> None:

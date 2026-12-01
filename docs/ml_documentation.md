@@ -2064,7 +2064,10 @@ without the gas price, `after` with it (`--gas`). Recorded 2026-09-27.
 | FR     |      2.58 / 2.78 / 2.89 |     2.43 / 2.67 / 2.77 | on             |
 
 A region gets the gas price (`GAS_PRICE_REGIONS`) where it lowers the MAE
-at every horizon. Since #202 the model sees the price as a band and FI is
+at every horizon. CZ is on without a backtest: its long training window
+reaches into last year's cheap regime, and the first live week showed the
+level bias deepen without it (-1.3 → -3.8 CZK/kWh); the day-1 MAE sensor
+grades the choice live. Since #202 the model sees the price as a band and FI is
 off too (see [Gas price bands](#gas-price-bands-202)); the numbers of this
 section are those of the price itself, with a 60-day window. Which price, on DK1 / DE / BE (1d / 2d / 3d MAE, same
 period):

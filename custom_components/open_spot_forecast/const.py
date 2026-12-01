@@ -274,8 +274,10 @@ ENTSOE_LOAD_REGIONS = frozenset(REGIONS) - {"DE", "NL", "CZ"}
 # the marginal price. On where the backtest found a lower error at every
 # horizon; off in SE3 and the Baltics, where it did not, and in FI, where it
 # does not with the price as a band (#202; docs/ml_documentation.md). CZ is
-# off until scripts/backtest.py --region CZ --gas measures it.
-GAS_PRICE_REGIONS = frozenset(REGIONS) - {"SE3", "FI", "EE", "LT", "LV", "CZ"}
+# on without a backtest: its long training window reaches into last year's
+# cheap regime, and the first live week showed the level bias deepen without
+# it (-1.3 -> -3.8 CZK/kWh); the day-1 MAE sensor grades the choice live.
+GAS_PRICE_REGIONS = frozenset(REGIONS) - {"SE3", "FI", "EE", "LT", "LV"}
 
 # Nord Pool publishes urgent market messages (UMMs, #123: planned and
 # unplanned outages of production units and interconnectors) for its own
