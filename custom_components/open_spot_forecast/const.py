@@ -74,9 +74,14 @@ PRICE_TYPES = ("kWh", "MWh", "Wh")
 DEFAULT_SURCHARGE = 0.0
 DEFAULT_HOURLY_AVERAGE = False
 DEFAULT_PREDICTION_HOURS = 48
-# The backtest's best window with the zone weather (docs/ml_documentation.md)
+# The backtest's best window with the zone weather (docs/ml_documentation.md).
+# 365 covers the previous winter and every holiday once: the seasonal shape a
+# 180-day window never sees. It roughly doubles training cost and storage
+# (~2x rows) and can drag the level toward last year's regime where the price
+# level moved — pair it with a level feature (gas price) where measured.
+# See docs/ml_documentation.md → Training Window.
 DEFAULT_TRAINING_DAYS = 180
-TRAINING_DAYS_OPTIONS = [30, 60, 90, 120, 180]
+TRAINING_DAYS_OPTIONS = [30, 60, 90, 120, 180, 365]
 
 # Platforms
 PLATFORMS = ["sensor", "binary_sensor"]

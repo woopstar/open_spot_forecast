@@ -841,11 +841,21 @@ executor.
 ## Training Window
 
 The model trains on the last `training_days` of prices (option
-**Training days**, 30-180, default **180**, #24, #121): `max_history_days`
+**Training days**, 30-365, default **180**, #24, #121): `max_history_days`
 on the predictor, counted in local days with prices, tomorrow included
 once it is published (#173). The window also sets what is backfilled and how much
 history is kept (window + 2 days, see
 [persistence](persistence.md#retention)).
+
+**365 days.** The longest option covers the previous winter and every
+holiday once: the seasonal shape a 180-day window never sees (a 60-day
+window often has no weekday holiday at all; see
+[Public holidays](#public-holidays-26)). It roughly doubles training cost
+and storage (~2x rows). Caveat: where the price level moved year-on-year,
+the extra half-year can drag the level toward last year's regime — the
+#24/#121 sweeps predate it, so 365 is offered, not default, until a
+backtest measures it per region. It pairs best with a level feature (the
+gas price, which carries the level while the long window learns the shape).
 
 **Backfill.** At setup and after midnight a background task fills the
 window's missing days, whatever the displayed price source: the day-ahead
