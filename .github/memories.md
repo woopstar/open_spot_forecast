@@ -243,6 +243,13 @@ the identity of its inputs (`ml_predictor.predictions` and its length, `api_data
 The Predbat and evaluation sensors build in the executor on their signal, then write the state.
 Never convert a whole forecast inside a property.
 
+Other integrations read the attributes too. Home Assistant's InfluxDB integration matches
+`^[^\.]*\d+\.?\d+[^\.]*$` against `str()` of every non-numeric attribute, which rescans the
+text before the first `.` once per pair of digits in it and holds the GIL meanwhile (#304: 17 s
+on a Green for a compact week that started with `s`). Keep a large attribute's first float near
+its start: `compact_forecast()` lists `t` first and `s` last, and
+`tests/test_influxdb_attributes.py` checks every large attribute.
+
 ### Model backtest
 
 `scripts/backtest.py` (dev-only, never shipped) is the rolling 1/2/3-day-ahead MAE/RMSE

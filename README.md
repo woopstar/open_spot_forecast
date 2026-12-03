@@ -144,6 +144,47 @@ against the forecast through the optional Predbat rate entities, a drop-in
 for the Stromligning entities in its `apps.yaml`: see
 [QUICKSTART.md → Predbat](QUICKSTART.md#predbat).
 
+### InfluxDB
+
+Home Assistant's [InfluxDB integration](https://www.home-assistant.io/integrations/influxdb/)
+writes every attribute of every state it is not told to skip, the forecast
+series included (up to 16 KB per state write), and checks each one with a
+regular expression that can take seconds on a long attribute. Up to v1.2.0
+the compact forecast attribute froze Home Assistant for seconds on every
+forecast update with InfluxDB enabled (17 s on a Home Assistant Green,
+[#304](https://github.com/woopstar/open_spot_forecast/issues/304)); later
+versions order the attribute so the check ends at once. A time-series
+database has no use for the series either way, so leave the attributes out
+and keep the states:
+
+```yaml
+influxdb:
+  ignore_attributes:
+    - predictions
+    - prices_today
+    - prices_tomorrow
+    - today_prices
+    - tomorrow_prices
+    - hourly_metrics
+```
+
+Or exclude the entities with the large attributes altogether (their states
+are then not written either):
+
+```yaml
+influxdb:
+  exclude:
+    entity_globs:
+      - sensor.open_spot_forecast_*_price_forecast_ml
+      - sensor.open_spot_forecast_*_predbat_*
+      - sensor.open_spot_forecast_*_forecast_evaluation
+      - sensor.open_spot_forecast_*_learning_metrics
+```
+
+Check the entity IDs under **Settings** → **Devices & services** → **Open
+Spot Forecast**: they follow the device name. Restart Home Assistant after
+changing `configuration.yaml`.
+
 ### Data Sources
 
 - **Stromligning** — confirmed consumer prices (96/day) and the raw spot price
