@@ -70,12 +70,27 @@ so `_generate_predictions` predicts every slot of a forecast in one call.
 
 ## Retraining
 
-The model is retrained on all accumulated historical data **when its training
-inputs have changed**, not on a fixed schedule (`ml/retraining.py`). Every
-forecast run (startup, every 6 hours, and as soon as the 13:00-18:00
-tomorrow-price check or the 15-minute update sees tomorrow's prices complete)
-first stores today's known prices, then
-compares two UTC timestamps:
+The price model is trained **on a schedule**, not on every forecast run
+(`ml/retraining.py`, `ml/retrain_schedule.py`; full description in
+[retrain_schedule.md](retrain_schedule.md)). The options `retrain_interval`
+(`every_run`, `daily`, `weekly`, `monthly`; default **every_run**) and
+`retrain_hour` (default **3**, local time) decide when. `predict` first
+stores today's known prices, then asks `retrain_reason()`:
+
+- `no_model` — nothing trained or loaded: first install, no model file,
+  a corrupt file, a file that does not match the integration version, the
+  model semantics version (`MODEL_SEMANTICS_VERSION`), the hyperparameters
+  of `create_price_model()`, the feature set or the model options (training
+  window, cross-border model), or a rejected first training. Trains at once,
+  at any hour.
+- `scheduled` — it is the retrain hour and at least the interval's number
+  of local calendar days have passed since `last_trained_at`.
+- `data_changed` — only with the `every_run` interval (the default): the training
+  inputs changed after `last_trained_at` (below).
+- otherwise nothing: the forecast is predicted with the saved model and
+  today's fresh features (prices, weather, prognoses, outages, gas price).
+
+`every_run` mode (the default) compares two UTC timestamps:
 
 - `last_data_update` — the newest of:
   - a price-history day being added or changed (tomorrow's prices arriving
@@ -92,21 +107,23 @@ compares two UTC timestamps:
     input changes
 - `last_trained_at` — when the last training that left a model in use
   **started** (a promoted candidate, or a rejected one with the live model
-  kept, see [Promotion Gate](#promotion-gate-275)), so data written during a
-  training run triggers the next one and a rejected candidate's data is not
-  retrained on every run
+  kept, see [Promotion Gate](#promotion-gate-275)); kept in `meta` so the
+  schedule survives restarts
 
-The model retrains if it is untrained or `last_data_update > last_trained_at`;
-otherwise the existing model is reused. Each forecast run refreshes the
-zone weather forecast, which Open-Meteo revises every few hours, so in
-practice each scheduled run retrains; without new data (e.g. two runs back to
-back) it does not. Forecast runs are
-serialized so two retrains never overlap.
+Forecast runs are serialized so two retrains never overlap.
 
-Trained trees, including the near-term model (#135) and the stage-1 models
-of the cross-border model, are
-kept in memory only, so the first forecast after a restart always retrains
-from the persisted history. The log line
+The trained trees, including the near-term model (#135), the gas band edges
+and the stage-1 models of the cross-border model, are saved after every
+promoted training in `.storage/open_spot_forecast_<region>_model.npz`
+(`ml/model_storage.py`: plain arrays, no pickle) and loaded at startup, so a
+restart predicts with them instead of retraining. The file is only used by
+the code that trained it: after an upgrade, a change of
+`MODEL_SEMANTICS_VERSION` or changed hyperparameters the first forecast run
+trains a new model (see
+[retrain_schedule.md](retrain_schedule.md#when-a-saved-model-is-not-used)).
+`MODEL_SEMANTICS_VERSION` must be bumped in every change that alters how a
+feature is built, which rows are trained on or the target without renaming a
+feature. The log line
 `ML model trained in … s: holdout MAE=…` gives each training's duration
 (the holdout copy, the price model and the near-term model); it is INFO,
 so the latest duration is also kept in `meta` (`training_seconds`, and
@@ -165,10 +182,13 @@ gate therefore has a wide margin and only catches a clearly broken candidate
 ordinary drift. The floor (raw spot price excl. VAT, currency/kWh) keeps a
 tiny live MAE from rejecting every candidate. The constant and MAE checks
 need a live model and at least `PROMOTION_MIN_ROWS` (14 days × 96) training
-rows: the first training, the first after a restart (models are not
-persisted) and every training of a short history are accepted unless they
-are not finite. With a few days, each retrain moves the holdout to mostly
-new days and the MAEs say nothing about each other.
+rows: the first training, a training without a usable saved model (a missing,
+corrupt or mismatching model file, for example the first start after an
+upgrade) and every training of a short history are accepted unless they are
+not finite. With a few days, each retrain moves the holdout to mostly new
+days and the MAEs say nothing about each other. A restart restores the saved
+model and its `holdout_mae` (`meta`), so the gate also applies to the first
+training after a restart.
 
 A rejected or failed candidate rolls back to a `ModelSnapshot` taken before
 training: the price model, the near-term model, the gas price band edges
@@ -177,9 +197,12 @@ stage-1 models (`CrossBorderModels.snapshot()` / `restore()`). Training
 refits the bands and stage 1 before the candidate is scored, so all three
 models follow one decision. The live model keeps its holdout metrics and
 training duration in `meta`, `is_trained` stays true, and a WARNING logs the
-reason with both MAEs. `last_trained_at` still moves to the training's
-start, so the same data is not retrained on every forecast run; the next
-data change retrains. Without a live model a failed training leaves the
+reason with both MAEs. With `daily`, `weekly` and `monthly`
+`last_trained_at` does not move (in memory or in `meta`), so the next scheduled retrain hour (the next night with `daily`)
+tries again and no other run trains. Only `every_run` (the default),
+which has no such slot, still moves it to the training's start, as main
+does, so the same data is not retrained on every run; new data triggers the
+next attempt. Without a live model a failed training leaves the
 predictor untrained (heuristic forecast) and clears the holdout metrics and
 durations, as before. Each rejection is stored in `meta`
 (`last_retrain_rejected_at`, `last_retrain_rejected_reason`,
@@ -634,8 +657,8 @@ With the cross-border model, whose stage-1 fits dominate, the same fit adds
 about 1-2 s to 8-20 s (5-10 %). On a Raspberry Pi 4, 5-10 times slower,
 that is 5-10 s more per training. The lag lookup itself (`PriceLagIndex`,
 one dictionary of the stored prices) is built once per training and once
-per forecast. Nothing is stored: like the price model, the near-term model
-is refitted after a restart.
+per forecast. The lags are not stored. The near-term model is saved and
+restored with the price model (`ml/model_storage.py`).
 
 ## Data Sources
 

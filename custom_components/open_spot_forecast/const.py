@@ -78,6 +78,23 @@ DEFAULT_PREDICTION_HOURS = 48
 DEFAULT_TRAINING_DAYS = 180
 TRAINING_DAYS_OPTIONS = [30, 60, 90, 120, 180]
 
+# Retrain schedule (docs/retrain_schedule.md): the price model is trained at
+# night, every RETRAIN_INTERVALS[interval] days; every other forecast run
+# predicts with the saved model. "every_run" (the default) is the previous
+# behaviour: retrain whenever the training inputs changed; the other intervals
+# are opt-in.
+CONF_RETRAIN_INTERVAL = "retrain_interval"
+CONF_RETRAIN_HOUR = "retrain_hour"
+RETRAIN_EVERY_RUN = "every_run"
+RETRAIN_INTERVALS: dict[str, int | None] = {
+    RETRAIN_EVERY_RUN: None,
+    "daily": 1,
+    "weekly": 7,
+    "monthly": 30,
+}
+DEFAULT_RETRAIN_INTERVAL = RETRAIN_EVERY_RUN
+DEFAULT_RETRAIN_HOUR = 3
+
 # Platforms
 PLATFORMS = ["sensor", "binary_sensor"]
 
@@ -274,9 +291,7 @@ ENTSOE_LOAD_REGIONS = frozenset(REGIONS) - {"DE", "NL", "CZ"}
 # the marginal price. On where the backtest found a lower error at every
 # horizon; off in SE3 and the Baltics, where it did not, and in FI, where it
 # does not with the price as a band (#202; docs/ml_documentation.md). CZ is
-# on without a backtest: its long training window reaches into last year's
-# cheap regime, and the first live week showed the level bias deepen without
-# it (-1.3 -> -3.8 CZK/kWh); the day-1 MAE sensor grades the choice live.
+# on since #308: 5-6 % lower MAE at every forecast day.
 GAS_PRICE_REGIONS = frozenset(REGIONS) - {"SE3", "FI", "EE", "LT", "LV"}
 
 # Nord Pool publishes urgent market messages (UMMs, #123: planned and

@@ -169,9 +169,9 @@ The `Price Forecast (ML)` sensor's `predictions` attribute holds the next
   {
     "interval_minutes": 15,
     "unit": "DKK/kWh",
-    "s": [1790200800, 1790201700],
     "t": [1.234, 1.187],
-    "c": [82, 80]
+    "c": [82, 80],
+    "s": [1790200800, 1790201700]
   }
   ```
 
@@ -211,6 +211,22 @@ whole hours from the end, e.g. with MWh prices at 6 decimals: the live
 state has a size limit too. `hourly_metrics` of the Learning Metrics
 sensor (96 slots of metrics) is excluded the same way. For the whole
 forecast without a size limit use the `get_forecast` action.
+
+The compact layout lists `t` (and `l`/`h`) before `c` and `known_count`,
+and `s` last (#304). Home Assistant's InfluxDB integration matches
+`^[^\.]*\d+\.?\d+[^\.]*$` against `str()` of every attribute that is not
+a number, and that pattern rescans the text before the first `.` once per
+pair of digits in it. With `s` first, a week's 672 ten-digit values stood in
+front of the first price: one match took 1.6 s on a laptop and 17 s on a
+Home Assistant Green, with the GIL held, so the event loop stalled on every
+forecast update. A price is a float, so with `t` first the first `.` is in
+the first entry and the match fails in microseconds. Consumers read the
+arrays by key; the order of the keys is not part of the format. The
+detailed layout, the Predbat `prices_*` lists and `hourly_metrics` have a
+price within their first entry, and the evaluation sensor's arrays are
+separate attributes (`s` without any `.` matches at once);
+`tests/test_influxdb_attributes.py` holds all of them to that. The README
+shows how to keep the attributes out of InfluxDB.
 
 An ApexCharts series over the compact layout:
 
