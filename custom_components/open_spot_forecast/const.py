@@ -268,11 +268,10 @@ HOLIDAY_SUBDIVISIONS: dict[str, tuple[str, ...]] = {
 # reach (DK1: Germany, the Netherlands (COBRA), NO2 (Skagerrak), SE3
 # (Konti-Skan) and DK2 (Great Belt); DK2: DK1, Germany (Kontek) and SE4
 # (Øresund); CZ: Germany — CZ also interconnects with AT, PL and SK, which are
-# not OSF regions and so cannot be modelled). CZ is provisional: the pair is
-# structural, but unlike DK1/DK2 no backtest has measured it yet (see
-# docs/ml_documentation.md → Cross-border model). On by default since #122: it
+# not OSF regions and so cannot be modelled). On by default since #122: it
 # trains extra models for every neighbour (about 20 s per training on a live
-# DK1 instance) for 14-18 % lower MAE in the backtest
+# DK1 instance) for 14-18 % lower MAE in the backtest (DK1, DK2; about 12 %
+# for CZ, #308; docs/ml_documentation.md → Cross-border model)
 CONF_CROSS_BORDER = "cross_border"
 DEFAULT_CROSS_BORDER = True
 NEIGHBOURS: dict[str, tuple[str, ...]] = {
@@ -291,8 +290,8 @@ ENTSOE_LOAD_REGIONS = frozenset(REGIONS) - {"DE", "NL", "CZ"}
 # the marginal price. On where the backtest found a lower error at every
 # horizon; off in SE3 and the Baltics, where it did not, and in FI, where it
 # does not with the price as a band (#202; docs/ml_documentation.md). CZ is
-# off until scripts/backtest.py --region CZ --gas measures it.
-GAS_PRICE_REGIONS = frozenset(REGIONS) - {"SE3", "FI", "EE", "LT", "LV", "CZ"}
+# on since #308: 5-6 % lower MAE at every forecast day.
+GAS_PRICE_REGIONS = frozenset(REGIONS) - {"SE3", "FI", "EE", "LT", "LV"}
 
 # Nord Pool publishes urgent market messages (UMMs, #123: planned and
 # unplanned outages of production units and interconnectors) for its own

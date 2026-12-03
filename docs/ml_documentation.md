@@ -508,9 +508,8 @@ Jutland is windy. The single-stage model only sees DK1's own inputs.
 
 With the option **Cross-border model** (options flow, on by default since
 #122; for
-DK1 and DK2, the regions in `NEIGHBOURS` in `const.py`: DK1 → DE, NL, NO2,
-SE3, DK2; DK2 → DK1, DE, SE4; CZ → DE (provisional: structural, unmeasured —
-see below) the model is trained in two stages, after
+DK1, DK2 and CZ, the regions in `NEIGHBOURS` in `const.py`: DK1 → DE, NL, NO2,
+SE3, DK2; DK2 → DK1, DE, SE4; CZ → DE) the model is trained in two stages, after
 EpexPredictor (`pricepredictor.py` `get_cross_features`, BSD-3-Clause,
 reimplemented in `ml/cross_border.py`):
 
@@ -581,10 +580,11 @@ it (see [Live accuracy](#live-accuracy-94)) found the training cost
 acceptable on a real instance, so new entries and entries that never saved
 the option get it; the options flow still turns it off. It only applies in
 `NEIGHBOURS` (DK1, DK2, CZ); other regions are single-stage whatever the
-option says. The CZ → DE pair is provisional: no backtest has measured it
-yet (`scripts/backtest.py --region CZ --cross-border`); CZ also
-interconnects with AT, PL and SK, which are not OSF regions and so cannot be
-modelled.
+option says. The CZ → DE pair lowers CZ's MAE by about 12 % at every
+forecast day (see
+[CZ: cross-border model and gas price](#cz-cross-border-model-and-gas-price-308));
+CZ also interconnects with AT, PL and SK, which are not OSF regions and so
+cannot be modelled.
 
 ## Near-Term Model (#135)
 
@@ -2089,7 +2089,10 @@ without the gas price, `after` with it (`--gas`). Recorded 2026-09-27.
 A region gets the gas price (`GAS_PRICE_REGIONS`) where it lowers the MAE
 at every horizon. Since #202 the model sees the price as a band and FI is
 off too (see [Gas price bands](#gas-price-bands-202)); the numbers of this
-section are those of the price itself, with a 60-day window. Which price, on DK1 / DE / BE (1d / 2d / 3d MAE, same
+section are those of the price itself, with a 60-day window. CZ joined
+later and is on, measured with bands and a 180-day window (see
+[CZ: cross-border model and gas price](#cz-cross-border-model-and-gas-price-308)).
+Which price, on DK1 / DE / BE (1d / 2d / 3d MAE, same
 period):
 
 | Gas price                                 | DK1                | DE                 | BE                 |
@@ -2270,6 +2273,40 @@ single-stage; recorded 2026-10-14:
 - **The regions that are off stay off.** With bands the gas price changes
   nothing in SE3, and raises the error in FI (at 90 days as at 180), EE, LT
   and LV, where it also adds days that are more than 3 ct/kWh worse.
+
+### CZ: cross-border model and gas price (#308)
+
+CZ, 365 daily origins from 2025-11-26 to 2026-11-25, 180-day window (five
+gas bands), retrained daily, `--horizon-days 7`, `current (NumPy GBM)`. MAE
+in EUR ct/kWh per forecast day. Four configurations: the single-stage model
+without and with the gas price (`--gas`) and the cross-border model
+(`--cross-border`, CZ → DE) without and with it. Recorded 2026-12-03.
+
+| Configuration                    |   1d |   2d |   3d |   4d |   5d |   6d |   7d |
+| -------------------------------- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| naive (same slot last week)      | 3.75 | 3.75 | 3.77 | 3.77 | 3.77 | 3.77 | 3.77 |
+| single-stage                     | 2.80 | 2.94 | 3.01 | 3.06 | 3.10 | 3.11 | 3.14 |
+| single-stage, gas price          | 2.66 | 2.79 | 2.86 | 2.88 | 2.92 | 2.94 | 2.96 |
+| cross-border                     | 2.44 | 2.58 | 2.66 | 2.68 | 2.71 | 2.72 | 2.75 |
+| cross-border, gas price (chosen) | 2.31 | 2.45 | 2.51 | 2.53 | 2.55 | 2.57 | 2.61 |
+
+- **Germany as the one neighbour lowers the MAE at every forecast day**, by
+  11.5-12.7 % against the single-stage model (1d RMSE 4.10 → 3.66). Less
+  than DK1's 17-18 % with five neighbours; CZ's other interconnectors (AT,
+  PL, SK) are not OSF regions.
+- **The gas price lowers it at every forecast day too**, by 4.8-5.8 %
+  single-stage and 5.1-6.0 % on top of the cross-border model, so CZ is in
+  `GAS_PRICE_REGIONS`. The mean bias at 1d goes from −0.68 to −0.39 ct/kWh
+  with the cross-border model.
+- **Most of the gas gain is in the price rise at the end of the year.** The
+  CZ monthly mean price went from 110 EUR/MWh in July 2026 to 253 in
+  November. With the cross-border model the 1d MAE of the origins before
+  2026-08-01 is 2.03 without and 2.00 with the gas price, from 2026-08-01
+  3.31 and 2.98. One year of origins holds one such rise.
+- **The worst day gets worse**: the largest daily MAE at 1d rises from 9.85
+  to 10.70 ct/kWh with the gas price (cross-border model).
+- The ENTSO-E load forecast is still unmeasured for CZ (no API key for the
+  run) and stays off (`ENTSOE_LOAD_REGIONS`).
 
 ### Nordpool prognoses at prediction (#91)
 
