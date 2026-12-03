@@ -1,4 +1,4 @@
-"""How a forecast is laid out in entity attributes (#38).
+r"""How a forecast is laid out in entity attributes (#38).
 
 ``detailed`` (the default) is one dict per interval: ``start``, ``end``,
 ``price``, ``unit`` and ``confidence``, about 120 bytes each. ``compact`` is
@@ -18,6 +18,15 @@ detailed entry, and the ``l``/``h`` arrays of a compact forecast. Those add
 about 12 bytes per slot, so a compact week no longer fits with them:
 ``fit_compact()`` drops both arrays before it trims any hour, and the
 compact forecast keeps its length.
+
+A compact forecast lists its prices before everything else and ``s`` last
+(#304). Home Assistant's InfluxDB integration matches
+``^[^\.]*\d+\.?\d+[^\.]*$`` against ``str()`` of every attribute that is
+not a number. The pattern rescans the text before the first ``.`` once per
+pair of digits in it: with the 672 ten-digit ``s`` values of a week in front
+of the first price that was 1.6 s on a laptop and 17 s on a Home Assistant
+Green, with the GIL held. A price is a float, so with ``t`` first the first
+``.`` is within the first entries and the match fails at once.
 """
 
 from __future__ import annotations
@@ -72,11 +81,12 @@ def compact_forecast(
         interval_minutes: Length of one interval (15, or 60 when hourly).
 
     Returns:
-        ``interval_minutes``, ``unit``, ``s`` (unix start seconds), ``t``
-        (prices) and ``c`` (confidence in percent, None if unknown); with
+        ``interval_minutes``, ``unit``, ``t`` (prices), ``c`` (confidence in
+        percent, None if unknown) and ``s`` (unix start seconds); with
         confirmed prices (#40) also ``known_count``, the number of leading
         entries that are confirmed prices; with p10/p90 bounds (#280) also
-        ``l`` and ``h`` (None where a slot has none).
+        ``l`` and ``h`` (None where a slot has none). The float arrays come
+        first and ``s`` last, see the module docstring (#304).
     """
     rows = [
         (start, entry)
@@ -86,18 +96,15 @@ def compact_forecast(
     compact: dict[str, Any] = {
         "interval_minutes": interval_minutes,
         "unit": unit,
-        "s": [int(start.timestamp()) for start, _ in rows],
         "t": [entry["price"] for _, entry in rows],
-        "c": [
-            None
-            if entry.get("confidence") is None
-            else round(entry["confidence"] * 100)
-            for _, entry in rows
-        ],
     }
     for name, key in COMPACT_BOUND_ARRAYS.items():
         if any(entry.get(key) is not None for _, entry in rows):
             compact[name] = [entry.get(key) for _, entry in rows]
+    compact["c"] = [
+        None if entry.get("confidence") is None else round(entry["confidence"] * 100)
+        for _, entry in rows
+    ]
     if any("source" in entry for _, entry in rows):
         # Confirmed prices first (#40): the first known_count entries
         compact["known_count"] = next(
@@ -108,6 +115,8 @@ def compact_forecast(
             ),
             len(rows),
         )
+    # The integers last: no long run of digits before the first "." (#304)
+    compact["s"] = [int(start.timestamp()) for start, _ in rows]
     return compact
 
 
