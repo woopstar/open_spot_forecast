@@ -37,6 +37,14 @@ and retrains on them, and measures its accuracy per lead time.
   backfilled in the background at setup (Nordpool prognoses only for the
   last 6 days, all Nordpool serves without a login), so the ML model is
   trained within minutes instead of weeks
+- **Optional night-time retraining** — by default the model is retrained
+  as before, when its training data changed (option "Retrain interval":
+  every forecast run). Choose daily, weekly or monthly to retrain only at
+  the "Retrain hour" (03:00 local time by default); every other forecast
+  run (6-hourly, new tomorrow prices, restarts) then predicts with the
+  saved model, so a Home Assistant Green is not busy for ~2 minutes
+  several times a day.
+  See [docs/retrain_schedule.md](docs/retrain_schedule.md)
 - **Real consumer prices** — Stromligning integration provides prices with
   tariffs, fees, and VAT (what you actually pay) for display
 - **Forecast of what you pay** — the model learns the raw day-ahead spot
