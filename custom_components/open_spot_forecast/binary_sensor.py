@@ -18,8 +18,9 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util, slugify as util_slugify
 
-from .attribution import ModelAttributionMixin, PriceAttributionMixin
+from .attribution import PriceAttributionMixin
 from .const import DOMAIN, UPDATE_SIGNAL
+from .model_entity import ModelEntityMixin
 from .price_series import known_prices
 from .time_slots import slots_in_local_day, tomorrow_prices_complete
 
@@ -92,7 +93,7 @@ class TomorrowAvailableSensor(PriceAttributionMixin, BinarySensorEntity):
         }
 
 
-class MLModelTrainedSensor(ModelAttributionMixin, BinarySensorEntity):
+class MLModelTrainedSensor(ModelEntityMixin, BinarySensorEntity):
     """Binary sensor indicating if ML model is trained."""
 
     _attr_has_entity_name = True

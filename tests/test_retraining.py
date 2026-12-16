@@ -1,6 +1,6 @@
 """Tests for retraining the price model when its inputs change (issue #31)."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -313,7 +313,9 @@ def _tomorrow_sensor(tomorrow: list[float]) -> dict[str, Any]:
 
 
 @pytest.mark.asyncio
-async def test_tomorrow_prices_arrival_refreshes_forecast(tmp_path: Path) -> None:
+async def test_tomorrow_prices_arrival_refreshes_forecast(
+    tmp_path: Path, finish_startup: Callable[[Any], Awaitable[None]]
+) -> None:
     """The 15-minute update starts a forecast refresh when tomorrow appears."""
     hass = _make_hass(tmp_path)
     hass.data = {}
@@ -338,7 +340,7 @@ async def test_tomorrow_prices_arrival_refreshes_forecast(tmp_path: Path) -> Non
     ml_predictor = Mock()
 
     ml_predictor.cross_border = None
-    ml_predictor._load_learning_data = AsyncMock()
+    ml_predictor.async_load = AsyncMock()
     ml_predictor.save_learning_data = AsyncMock()
     ml_predictor.predictions = []
     ml_predictor.learn_from_actual_price.return_value = False
@@ -366,6 +368,7 @@ async def test_tomorrow_prices_arrival_refreshes_forecast(tmp_path: Path) -> Non
         patch(f"{module}.updater.async_dispatcher_send"),
     ):
         assert await async_setup_entry(hass, entry) is True
+        await finish_startup(entry)
         assert ml_predictor.predict.call_count == 1
         # An entry that never saved the option gets the cross-border model (#122)
         _hass, _region, _tz, _days, cross_border, schedule, version = (

@@ -390,7 +390,7 @@ def _updater(region: str, predictor: Mock | None) -> ForecastUpdater:
     hass = Mock()
     hass.async_add_executor_job = run_inline
     sensors = SensorEntities(*([None] * 9))
-    return ForecastUpdater(
+    updater = ForecastUpdater(
         hass,
         MagicMock(),
         {"region": region, "sensor_config": sensors.sensor_config()},
@@ -400,6 +400,9 @@ def _updater(region: str, predictor: Mock | None) -> ForecastUpdater:
         PriceSettings("dayahead", "EUR"),
         predictor.storage if predictor else Mock(),
     )
+    # A loaded model (#326)
+    updater.model_loaded = True
+    return updater
 
 
 @pytest.fixture

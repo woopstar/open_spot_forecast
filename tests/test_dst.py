@@ -6,7 +6,7 @@ at +01:00).
 """
 
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -171,7 +171,11 @@ def test_catch_up_learning_uses_real_slot_times(predictor: SpotPricePredictor) -
     ],
 )
 async def test_quarter_update_learns_from_the_price_of_the_current_slot(
-    tmp_path: Path, now: datetime, expected_timestamp: str, expected_index: int
+    tmp_path: Path,
+    now: datetime,
+    expected_timestamp: str,
+    expected_index: int,
+    finish_startup: Callable[[Any], Awaitable[None]],
 ) -> None:
     """End to end: the 15-minute update indexes today's prices by real instant."""
     day = now.date()
@@ -216,7 +220,7 @@ async def test_quarter_update_learns_from_the_price_of_the_current_slot(
     reader.read_weather_sensors.return_value = {"temperature": 12.0}
     ml_predictor = Mock()
     ml_predictor.cross_border = None
-    ml_predictor._load_learning_data = AsyncMock()
+    ml_predictor.async_load = AsyncMock()
     ml_predictor.save_learning_data = AsyncMock()
     ml_predictor.predictions = []
     ml_predictor.learn_from_actual_price.return_value = False
@@ -238,6 +242,7 @@ async def test_quarter_update_learns_from_the_price_of_the_current_slot(
         patch(f"{module}.updater.async_dispatcher_send"),
     ):
         assert await async_setup_entry(hass, entry) is True
+        await finish_startup(entry)
         with patch("homeassistant.util.dt.now", return_value=now):
             await callbacks["new_quarter"](now)
 

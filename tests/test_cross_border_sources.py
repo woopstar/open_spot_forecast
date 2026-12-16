@@ -90,6 +90,8 @@ def _updater(predictor: Mock | None) -> ForecastUpdater:
     )
     # The gas price (#28) has its own tests
     updater.gas = None
+    # A loaded model (#326)
+    updater.model_loaded = True
     return updater
 
 

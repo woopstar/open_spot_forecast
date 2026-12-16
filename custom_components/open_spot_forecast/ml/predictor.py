@@ -160,7 +160,23 @@ class SpotPricePredictor(
             else None
         )
 
-        # Note: Learning data is loaded asynchronously in __init__.py
+        # The learning state is restored by async_load, after setup (#326)
+
+    async def async_load(self) -> None:
+        """Restore the learning state and refresh the metrics derived from it.
+
+        The restored model can be retrained and the stored predictions
+        re-scored, which takes tens of seconds: the integration runs this
+        in a background task, never in its setup (#326).
+        """
+        await self._load_learning_data()
+        for refresh in (
+            self.refresh_lead_time_accuracy,
+            self.refresh_evaluation,
+            self.refresh_day_ahead_predictions,
+            self.refresh_external_accuracy,
+        ):
+            await self.hass.async_add_executor_job(refresh)
 
     def predict(
         self,

@@ -1,7 +1,7 @@
 """Tests for the shared price-series validation (#21)."""
 
 import math
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -123,7 +123,9 @@ def test_predict_on_all_zero_prices_keeps_previous_predictions(
 
 
 @pytest.mark.asyncio
-async def test_all_zero_sensor_is_not_learned_from(tmp_path: Path) -> None:
+async def test_all_zero_sensor_is_not_learned_from(
+    tmp_path: Path, finish_startup: Callable[[Any], Awaitable[None]]
+) -> None:
     """End to end: the 15-minute update never learns from an all-zero day.
 
     A real SensorReader reads mocked Stromligning states: the consumer price
@@ -171,7 +173,7 @@ async def test_all_zero_sensor_is_not_learned_from(tmp_path: Path) -> None:
     }
     ml_predictor = Mock()
     ml_predictor.cross_border = None
-    ml_predictor._load_learning_data = AsyncMock()
+    ml_predictor.async_load = AsyncMock()
     ml_predictor.save_learning_data = AsyncMock()
     ml_predictor.predictions = []
     ml_predictor.learn_from_actual_price.return_value = False
@@ -192,6 +194,7 @@ async def test_all_zero_sensor_is_not_learned_from(tmp_path: Path) -> None:
         patch(f"{module}.updater.async_dispatcher_send"),
     ):
         assert await async_setup_entry(hass, entry) is True
+        await finish_startup(entry)
         api_data = hass.data[DOMAIN]["test"]
         assert api_data["prices_today"] == []
 

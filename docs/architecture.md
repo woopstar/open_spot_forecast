@@ -325,9 +325,19 @@ Midnight ────→ Rotate tomorrow → today (the stored list, then the so
 
 Every path is a method of `ForecastUpdater` (`updater.py`): `new_quarter`,
 `update_forecasts`, `check_tomorrow_prices` (via `TomorrowPriceChecker`) and
-`new_day`; `async_setup_entry` builds the updater, runs its initial fetch and
-registers these callbacks. Setup, the tomorrow-price refresh and the 6-hourly
-update run the same forecast pipeline, `ForecastUpdater.run_forecast()`:
+`new_day`; `async_setup_entry` builds the updater, reads the price sensors and
+registers these callbacks. Home Assistant's startup waits for setup, so
+everything slow runs after it returned, in a config-entry background task
+(`startup.py`, #326): the day-ahead prices (a 429's `Retry-After` can hold
+the request), the model's learning state and metrics
+(`SpotPricePredictor.async_load`), the first forecast and the history
+backfill. Until the model is loaded the timed updates leave it alone (no
+forecast, no self-learning, nothing saved), and the model's entities are
+unavailable until the first forecast ran (`api_data["forecast_ready"]`);
+Predbat's rate entities stay available with the confirmed prices. A failed
+load is retried by the next 6-hourly update. The startup, the tomorrow-price
+refresh and the 6-hourly update run the same forecast pipeline,
+`ForecastUpdater.run_forecast()`:
 weather sensors and forecast → Nordpool prognoses (stored for training) →
 known-data end → predict → save.
 

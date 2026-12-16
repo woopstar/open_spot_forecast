@@ -27,18 +27,18 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.event import async_track_time_change
 from homeassistant.util import dt as dt_util, slugify as util_slugify
 
-from .attribution import ModelAttributionMixin
 from .const import (
     DOMAIN,
     EVALUATION_LEAD_HOURS,
     UPDATE_SIGNAL,
     UPDATE_SIGNAL_FORECAST,
 )
+from .model_entity import ModelEntityMixin
 from .price_output import HOUR_MINUTES, PriceOutput
 from .time_slots import SLOT_MINUTES, floor_to_slot
 
 
-class DayAheadPredictionSensor(ModelAttributionMixin, SensorEntity):
+class DayAheadPredictionSensor(ModelEntityMixin, SensorEntity):
     """The price predicted about a day ago for the slot (or hour) that is current."""
 
     _attr_has_entity_name = True

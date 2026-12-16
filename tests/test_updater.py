@@ -32,6 +32,10 @@ from custom_components.open_spot_forecast.const import (
 from custom_components.open_spot_forecast.price_output import PriceOutput
 from custom_components.open_spot_forecast.price_source import PriceSettings
 from custom_components.open_spot_forecast.sensor import SpotPriceSensor
+from custom_components.open_spot_forecast.startup import (
+    async_initial_forecast,
+    read_initial_prices,
+)
 from custom_components.open_spot_forecast.updater import (
     FORECAST_DAYS,
     INTERVAL_MINUTES,
@@ -189,6 +193,7 @@ def make() -> Iterator[Callable[..., Harness]]:
             predictor = Mock()
             predictor.cross_border = None
             predictor.save_learning_data = AsyncMock()
+            predictor.async_load = AsyncMock()
             predictor.predictions = [{"price": 0.5}]
             predictor.learn_from_actual_price.return_value = False
             predictor.max_history_days = 30
@@ -215,6 +220,8 @@ def make() -> Iterator[Callable[..., Harness]]:
                 PriceSettings(price_source, "DKK", entsoe_api_key=entsoe_key),
                 predictor.storage if ml else Mock(),
             )
+            # The model is loaded, as after the startup (#326)
+            updater.model_loaded = True
             return Harness(
                 updater,
                 reader,
@@ -232,6 +239,13 @@ def make() -> Iterator[Callable[..., Harness]]:
             )
 
         yield build
+
+
+async def _initial_fetch(updater: ForecastUpdater) -> None:
+    """Set up as ``async_setup_entry`` does: prices, then the startup (#326)."""
+    updater.model_loaded = updater.ml_predictor is None
+    read_initial_prices(updater)
+    await async_initial_forecast(updater)
 
 
 def _signals(harness: Harness) -> list[str]:
@@ -468,7 +482,7 @@ async def test_every_forecast_path_runs_the_one_pipeline(
     updater = harness.updater
     with patch.object(ForecastUpdater, "run_forecast", autospec=True) as run:
         if caller == "initial":
-            await updater.async_initial_fetch()
+            await _initial_fetch(updater)
         elif caller == "refresh":
             await updater.refresh_forecast()
         else:
@@ -497,7 +511,7 @@ async def test_initial_fetch_loads_prices_and_the_first_forecast(
 ) -> None:
     harness = make()
 
-    await harness.updater.async_initial_fetch()
+    await _initial_fetch(harness.updater)
 
     assert harness.api_data["prices_today"] == [1.0] * 96
     assert harness.api_data["price_source"] == "stromligning"
@@ -505,7 +519,10 @@ async def test_initial_fetch_loads_prices_and_the_first_forecast(
     assert harness.api_data["tomorrow_available"] is False
     assert harness.api_data["last_update"].tzinfo is not None
     harness.predictor.predict.assert_called_once()
-    harness.dispatch.assert_not_called()
+    harness.predictor.async_load.assert_awaited_once()
+    assert harness.api_data["forecast_ready"] is True
+    # Every entity is told once the startup is done (#326)
+    assert _signals(harness) == [UPDATE_SIGNAL, UPDATE_SIGNAL_FORECAST]
 
 
 @pytest.mark.asyncio
@@ -516,7 +533,7 @@ async def test_initial_fetch_warns_about_missing_prices(
     harness.reader.read_stromligning_sensor.return_value = _stromligning([], [])
     harness.reader.read_spot_prices.return_value = _stromligning([], [])
 
-    await harness.updater.async_initial_fetch()
+    await _initial_fetch(harness.updater)
 
     assert "Stromligning sensor has no valid prices yet" in caplog.text
     assert "Spot price sensor sensor.spot has no prices" in caplog.text
@@ -529,7 +546,7 @@ async def test_initial_fetch_without_a_price_sensor(
 ) -> None:
     harness = make(_sensors(stromligning=None))
 
-    await harness.updater.async_initial_fetch()
+    await _initial_fetch(harness.updater)
 
     assert "No price sensor configured" in caplog.text
     harness.reader.read_stromligning_sensor.assert_not_called()
@@ -901,7 +918,7 @@ async def test_initial_fetch_backfills_the_history_in_the_background(
 ) -> None:
     harness = make()
 
-    await harness.updater.async_initial_fetch()
+    await _initial_fetch(harness.updater)
 
     assert _background_tasks(harness) == ["open_spot_forecast_history_backfill"]
 
@@ -1144,7 +1161,7 @@ async def test_initial_fetch_reads_dayahead_prices(
     harness = make(price_source="dayahead")
     harness.dayahead.async_read.return_value = {"today": [], "tomorrow": []}
 
-    await harness.updater.async_initial_fetch()
+    await _initial_fetch(harness.updater)
 
     assert "No day-ahead prices for today yet" in caplog.text
     assert "Spot price sensor" not in caplog.text

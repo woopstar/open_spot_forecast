@@ -1,6 +1,6 @@
 """Tests for polling tomorrow's prices until the full day is published (#20)."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -201,7 +201,9 @@ def test_schedule_replaces_and_cancel_removes_the_pending_check(
 
 @pytest.mark.asyncio
 async def test_setup_polls_until_tomorrow_is_complete_and_cancels_on_unload(
-    tmp_path: Path, scheduler: _Scheduler
+    tmp_path: Path,
+    scheduler: _Scheduler,
+    finish_startup: Callable[[Any], Awaitable[None]],
 ) -> None:
     """End to end: partial prices are not "available"; completion refreshes once."""
     tomorrow = dt_util.now().date() + timedelta(days=1)
@@ -241,7 +243,7 @@ async def test_setup_polls_until_tomorrow_is_complete_and_cancels_on_unload(
     reader.read_weather_sensors.return_value = {"temperature": 12.0}
     ml_predictor = Mock()
     ml_predictor.cross_border = None
-    ml_predictor._load_learning_data = AsyncMock()
+    ml_predictor.async_load = AsyncMock()
     ml_predictor.save_learning_data = AsyncMock()
     ml_predictor.predictions = []
 
@@ -256,6 +258,7 @@ async def test_setup_polls_until_tomorrow_is_complete_and_cancels_on_unload(
         patch(f"{module}.updater.async_dispatcher_send"),
     ):
         assert await async_setup_entry(hass, entry) is True
+        await finish_startup(entry)
         api_data = hass.data[DOMAIN]["test"]
 
         # The history backfill starts in the background at setup (#32)
