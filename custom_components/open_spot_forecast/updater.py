@@ -1,7 +1,8 @@
 """The update cycle: price reads, the forecast pipeline and the timed updates.
 
-``async_setup_entry`` builds one ``ForecastUpdater`` per config entry, runs
-its initial fetch and registers its callbacks: ``new_quarter`` every 15
+``async_setup_entry`` builds one ``ForecastUpdater`` per config entry, reads
+the price sensors, starts the first forecast in the background (#326) and
+registers its callbacks: ``new_quarter`` every 15
 minutes, ``update_forecasts`` every 6 hours, ``new_day`` at midnight and
 ``check_tomorrow_prices`` through ``TomorrowPriceChecker``. The forecast
 pipeline (weather → Nordpool prognoses → known-data end → predict → save)
@@ -16,6 +17,7 @@ model trains on is backfilled and pruned by ``HistoryUpdaterMixin``.
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timedelta
 from typing import Any
@@ -50,6 +52,7 @@ from .sensor_entities import SensorEntities
 from .sensor_reader import SensorReader, async_read_weather_forecast
 from .source_health import SPOT_SENSOR_SOURCE, STROMLIGNING_SOURCE, SourceHealth
 from .spot_prices import dayahead_spot_data, fill_missing_days, ml_price_inputs
+from .startup import async_initial_forecast
 from .tariffs import TariffSchedule
 from .time_slots import (
     floor_to_slot,
@@ -99,6 +102,10 @@ class ForecastUpdater(HistoryUpdaterMixin):
         self.sensors = sensors
         self.sensor_reader = sensor_reader
         self.ml_predictor = ml_predictor
+        # The model is restored after setup (#326): until then it is left alone
+        self.model_loaded = ml_predictor is None
+        api_data["forecast_ready"] = self.model_loaded
+        self._startup: asyncio.Task[None] | None = None
         self.region: str = api_data["region"]
         # Each source's last attempt, success and error (#276)
         self.health = api_data["source_health"] = SourceHealth()
@@ -171,7 +178,7 @@ class ForecastUpdater(HistoryUpdaterMixin):
         api_data["gas_price"] = self.gas is not None
         api_data["outages"] = self.outages.attribution if self.outages else None
 
-    def _notify(self, signal: str) -> None:
+    def notify(self, signal: str) -> None:
         """Tell the entities that ``api_data`` changed."""
         async_dispatcher_send(self.hass, util_slugify(signal))
 
@@ -221,7 +228,7 @@ class ForecastUpdater(HistoryUpdaterMixin):
     def _tariffs_changed(self) -> None:
         """Rebuild the tariffs with new national charges; update the forecast."""
         self._build_tariffs()
-        self._notify(UPDATE_SIGNAL_FORECAST)
+        self.notify(UPDATE_SIGNAL_FORECAST)
 
     def read_consumer_prices(self) -> bool:
         """Read Stromligning's consumer prices (displayed) into api_data.
@@ -386,8 +393,11 @@ class ForecastUpdater(HistoryUpdaterMixin):
         Reads the weather and today's and tomorrow's Nordpool prognoses
         (refreshed from Nordpool), then predicts from the known raw
         spot prices onwards and saves the learning data. Without an ML
-        predictor only the weather is read.
+        predictor only the weather is read. Nothing runs before the model
+        is loaded (``start_initial_forecast`` runs the first forecast).
         """
+        if not self.model_loaded:
+            return
         weather_data = await self._read_weather()
         self.api_data["weather_data"] = weather_data
         await self._update_prognoses(weather_data)
@@ -495,55 +505,15 @@ class ForecastUpdater(HistoryUpdaterMixin):
         if ahead:
             weather_data[key] = ahead
 
-    async def async_initial_fetch(self) -> None:
-        """Read the prices and weather and run the first forecast at setup."""
-        _LOGGER.info("Starting initial data fetch for Open Spot Forecast")
-        api_data = self.api_data
+    def start_initial_forecast(self) -> None:
+        """Load the model and run the first forecast in the background (#326).
 
-        if self.dayahead is not None:
-            if not await self.async_read_prices():
-                _LOGGER.warning("No day-ahead prices for today yet")
-        elif self.sensors.stromligning:
-            _LOGGER.info(
-                "Reading prices from Stromligning sensor: %s",
-                self.sensors.stromligning,
+        Setup never waits for it (``startup.py``); nothing starts while it runs.
+        """
+        if self._startup is None or self._startup.done():
+            self._startup = self.entry.async_create_background_task(
+                self.hass, async_initial_forecast(self), "open_spot_forecast_startup"
             )
-            if not self.read_prices():
-                _LOGGER.warning("Stromligning sensor has no valid prices yet")
-        else:
-            self.read_prices()
-            _LOGGER.warning("No price sensor configured (Stromligning recommended)")
-
-        _LOGGER.info(
-            "Price data loaded: source=%s, today=%d prices, tomorrow=%d prices",
-            api_data.get("price_source", "unknown"),
-            len(api_data["prices_today"]),
-            len(api_data["prices_tomorrow"]),
-        )
-        self.update_tomorrow_available()
-
-        if (
-            self.ml_predictor
-            and self.dayahead is None
-            and not api_data["spot_data"]["today"]
-        ):
-            _LOGGER.warning(
-                "Spot price sensor %s has no prices: the ML forecast needs the raw "
-                "spot price excl. VAT (Stromligning's spotprice_ex_vat sensor)",
-                self.sensors.spot_price,
-            )
-
-        await self.run_forecast()
-        weather_data = api_data["weather_data"]
-        _LOGGER.info(
-            "Weather data loaded: wind_speed=%s, temperature=%s, solar_power=%s",
-            weather_data.get("wind_speed"),
-            weather_data.get("temperature"),
-            weather_data.get("solar_power"),
-        )
-
-        self.start_history_backfill()
-        _LOGGER.info("Initial data fetch completed successfully")
 
     # ------------------------------------------------------------------
     # Tomorrow's prices
@@ -555,7 +525,7 @@ class ForecastUpdater(HistoryUpdaterMixin):
         self.update_tomorrow_available()
         if self.ml_predictor:
             await self.run_forecast()
-        self._notify(UPDATE_SIGNAL)
+        self.notify(UPDATE_SIGNAL)
 
     def start_forecast_refresh(self) -> None:
         """Refresh the forecast in the background once tomorrow is complete."""
@@ -572,7 +542,7 @@ class ForecastUpdater(HistoryUpdaterMixin):
         await self.async_read_prices()
         if self.update_tomorrow_available() and self.ml_predictor:
             self.start_forecast_refresh()
-        self._notify(UPDATE_SIGNAL)
+        self.notify(UPDATE_SIGNAL)
         return bool(self.api_data["tomorrow_available"])
 
     # ------------------------------------------------------------------
@@ -582,9 +552,13 @@ class ForecastUpdater(HistoryUpdaterMixin):
     async def update_forecasts(self, _now: datetime) -> None:
         """Update ML forecasts (every 6 hours)."""
         _LOGGER.info("6-hour forecast update triggered")
+        if not self.model_loaded:
+            # The first forecast failed or still runs: (re)start it
+            self.start_initial_forecast()
+            return
         if self.ml_predictor:
             await self.run_forecast()
-        self._notify(UPDATE_SIGNAL_FORECAST)
+        self.notify(UPDATE_SIGNAL_FORECAST)
         _LOGGER.debug("6-hour forecast update completed")
 
     async def new_day(self, _now: datetime) -> None:
@@ -603,7 +577,7 @@ class ForecastUpdater(HistoryUpdaterMixin):
         api_data["tomorrow_available"] = False
 
         self.read_spot_prices()
-        self._notify(UPDATE_SIGNAL)
+        self.notify(UPDATE_SIGNAL)
 
         # Keep the stored history to the training window, and fill it in
         await self.prune_history()
@@ -632,7 +606,7 @@ class ForecastUpdater(HistoryUpdaterMixin):
 
         if self.ml_predictor and self.sensors.wind_speed:
             await self._store_weather_snapshot(self.ml_predictor)
-        if self.ml_predictor and spot_today:
+        if self.ml_predictor and spot_today and self.model_loaded:
             await self._learn_current_slot(self.ml_predictor, spot_today)
 
         # Tomorrow's prices extend the training data: refresh the forecast now
@@ -640,7 +614,7 @@ class ForecastUpdater(HistoryUpdaterMixin):
         if tomorrow_arrived and self.ml_predictor:
             self.start_forecast_refresh()
 
-        self._notify(UPDATE_SIGNAL)
+        self.notify(UPDATE_SIGNAL)
         _LOGGER.debug("15-minute update completed, sensors notified")
 
     async def _store_weather_snapshot(self, ml_predictor: SpotPricePredictor) -> None:

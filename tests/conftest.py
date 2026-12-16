@@ -94,11 +94,32 @@ def bias_windows() -> Iterator[dict[str, int]]:
         yield windows
 
 
+async def run_startup(entry: Any) -> None:
+    """Run the startup task ``async_setup_entry`` left in the background (#326).
+
+    ``entry`` is a mock config entry: its ``async_create_background_task``
+    recorded the task's coroutine, which is awaited here.
+    """
+    for call in entry.async_create_background_task.call_args_list:
+        _hass, coro, name = call.args
+        if name == "open_spot_forecast_startup":
+            await coro
+
+
+@pytest.fixture
+def finish_startup() -> Callable[[Any], Awaitable[None]]:
+    """Return ``run_startup``: await the setup's background startup (#326)."""
+    return run_startup
+
+
 @pytest.fixture
 def setup_entry(
     tmp_path: Path,
 ) -> Iterator[Callable[[Any, Any], Awaitable[tuple[dict, dict[str, Any]]]]]:
     """Return an async ``setup(reader, ml_predictor)`` for ``async_setup_entry``.
+
+    ``setup`` also runs the startup it leaves in the background (#326),
+    unless called with ``startup=False``.
 
     The integration runs against a mock Home Assistant with a Stromligning
     and a temperature sensor configured. ``reader`` replaces SensorReader and
@@ -141,7 +162,9 @@ def setup_entry(
         )
         stack.enter_context(patch(f"{module}.updater.async_dispatcher_send"))
 
-        async def setup(reader: Any, ml_predictor: Any) -> tuple[dict, dict[str, Any]]:
+        async def setup(
+            reader: Any, ml_predictor: Any, startup: bool = True
+        ) -> tuple[dict, dict[str, Any]]:
             stack.enter_context(patch(f"{module}.SensorReader", return_value=reader))
             stack.enter_context(
                 patch(f"{module}.SpotPricePredictor", return_value=ml_predictor)
@@ -169,6 +192,8 @@ def setup_entry(
                 CONF_TEMPERATURE_SENSOR: "sensor.outdoor_temperature",
             }
             assert await async_setup_entry(hass, entry) is True
+            if startup:
+                await run_startup(entry)
             return hass.data[DOMAIN]["test"], callbacks
 
         yield setup

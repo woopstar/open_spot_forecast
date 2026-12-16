@@ -21,7 +21,7 @@ memory only.
 | **Prediction**      | `ModelMixin._generate_predictions()`: builds features with `build_feature_row()` from the fresh prices/weather/prognoses and walks the saved trees          | every run                                   |
 | Save learning state | `LearningStorage.save_all` (SQLite)                                                                                                                         | after every run                             |
 | Save model          | `RetrainMixin.save_model_file()` → `ml/model_storage.py` (`.storage/open_spot_forecast_<region>_model.npz`)                                                 | after a promoted training                   |
-| Load model          | `SpotPricePredictor._load_learning_data()` → `restore_saved_model()`                                                                                        | setup / restart                             |
+| Load model          | `SpotPricePredictor.async_load()` → `restore_saved_model()`                                                                                                 | after setup, in the background (#326)       |
 
 Before this change nothing but `is_trained`, `training_samples` and the
 metrics was persisted, so the first forecast after every restart retrained.

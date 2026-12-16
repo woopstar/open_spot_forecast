@@ -1,8 +1,10 @@
 """Open Spot Forecast integration for Home Assistant.
 
 Sets up a config entry: reads its configuration, builds the ML predictor and
-the ``ForecastUpdater`` (``updater.py``), runs the initial fetch and
-registers the timed updates, which ``async_unload_entry`` cancels. The
+the ``ForecastUpdater`` (``updater.py``), reads the price sensors, registers
+the timed updates, which ``async_unload_entry`` cancels, and starts the
+first forecast in a background task (``startup.py``, #326): the model is
+never loaded while Home Assistant's startup waits for setup. The
 integration's actions (``services.py``) are registered once, in
 ``async_setup``.
 """
@@ -37,6 +39,7 @@ from .price_source import PriceSettings
 from .sensor_entities import SensorEntities
 from .sensor_reader import SensorReader
 from .services import async_setup_services
+from .startup import read_initial_prices
 from .tomorrow_prices import TomorrowPriceChecker
 from .updater import ForecastUpdater
 
@@ -111,12 +114,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             retrain_schedule,
             str(integration.version) if integration.version else None,
         )
-        # Load learning data asynchronously
-        await ml_predictor._load_learning_data()
-        await hass.async_add_executor_job(ml_predictor.refresh_lead_time_accuracy)
-        await hass.async_add_executor_job(ml_predictor.refresh_evaluation)
-        await hass.async_add_executor_job(ml_predictor.refresh_day_ahead_predictions)
-        await hass.async_add_executor_job(ml_predictor.refresh_external_accuracy)
+        # Its learning state is restored in the background, after setup (#326)
 
     # The day-ahead prices are stored in the learning database, which exists
     # without the ML model too
@@ -156,8 +154,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         price_settings,
         storage,
     )
+    # Only the price sensors are read here: Home Assistant's startup waits for
+    # setup, so the model, the first forecast and any request run after it
+    # returned, in a background task (#326)
     try:
-        await updater.async_initial_fetch()
+        read_initial_prices(updater)
     except Exception as err:
         _LOGGER.error("Failed to initialize data: %s", err, exc_info=True)
         raise ConfigEntryNotReady from err
@@ -207,6 +208,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Forward setup to platforms
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    # The model's entities are unavailable until the first forecast ran
+    updater.start_initial_forecast()
 
     # Saved options take effect at once: the sensors, the price source and
     # the model are read at setup, so the entry is reloaded (#245)

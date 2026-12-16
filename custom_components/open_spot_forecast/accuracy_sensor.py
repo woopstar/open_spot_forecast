@@ -14,8 +14,8 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import slugify as util_slugify
 
-from .attribution import ModelAttributionMixin
 from .const import DOMAIN, LEAD_TIME_BUCKETS, LEAD_TIME_WINDOW_DAYS, UPDATE_SIGNAL
+from .model_entity import ModelEntityMixin
 
 LEAD_TIME_METRICS = ("mae", "rmse")
 
@@ -48,7 +48,7 @@ def build_lead_time_accuracy_sensors(
     ]
 
 
-class LeadTimeAccuracySensor(ModelAttributionMixin, SensorEntity):
+class LeadTimeAccuracySensor(ModelEntityMixin, SensorEntity):
     """Live MAE or RMSE of the ML forecast for one lead-time bucket."""
 
     _attr_has_entity_name = True

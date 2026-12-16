@@ -116,7 +116,7 @@ async def test_a_cleared_sensor_stays_cleared() -> None:
 @pytest.mark.asyncio
 async def test_saved_options_reload_the_entry(setup_entry: Any) -> None:
     ml_predictor = Mock(cross_border=None, predictions=[])
-    ml_predictor._load_learning_data = AsyncMock()
+    ml_predictor.async_load = AsyncMock()
     ml_predictor.save_learning_data = AsyncMock()
     prices = {"today": [1.0] * 96, "tomorrow": [], "raw_today": [], "raw_tomorrow": []}
     reader = Mock()

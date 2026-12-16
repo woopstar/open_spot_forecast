@@ -19,7 +19,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.util import dt as dt_util, slugify as util_slugify
 
 from .accuracy_sensor import build_lead_time_accuracy_sensors
-from .attribution import ModelAttributionMixin, PriceAttributionMixin
+from .attribution import PriceAttributionMixin
 from .const import (
     ATTRIBUTE_FORMAT_COMPACT,
     CONF_ATTRIBUTE_FORMAT,
@@ -48,6 +48,7 @@ from .forecast_attributes import (
 )
 from .ml.loop_friendly import loop_friendly
 from .ml.training_info import REJECTION_META_KEYS
+from .model_entity import ModelEntityMixin
 from .predbat_sensor import build_predbat_sensors
 from .price_output import HOUR_MINUTES, PriceOutput
 from .price_series import known_prices
@@ -385,7 +386,7 @@ class TomorrowMeanSensor(DayPriceStatSensor):
     _attr_icon = "mdi:chart-line"
 
 
-class MLPredictionSensor(ModelAttributionMixin, SensorEntity):
+class MLPredictionSensor(ModelEntityMixin, SensorEntity):
     """Sensor for ML-based price predictions (replaces Carnot).
 
     The model predicts the raw spot price excl. VAT and tariffs (#16). Each
@@ -622,7 +623,7 @@ class MLPredictionSensor(ModelAttributionMixin, SensorEntity):
         return attrs
 
 
-class PredictionConfidenceSensor(ModelAttributionMixin, SensorEntity):
+class PredictionConfidenceSensor(ModelEntityMixin, SensorEntity):
     """Sensor for prediction confidence score."""
 
     _attr_has_entity_name = True
@@ -662,7 +663,7 @@ class PredictionConfidenceSensor(ModelAttributionMixin, SensorEntity):
         return None
 
 
-class LearningMetricsSensor(ModelAttributionMixin, SensorEntity):
+class LearningMetricsSensor(ModelEntityMixin, SensorEntity):
     """Sensor for self-learning metrics and error tracking."""
 
     _attr_has_entity_name = True

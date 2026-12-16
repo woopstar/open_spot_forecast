@@ -26,7 +26,6 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.util import dt as dt_util, slugify as util_slugify
 
-from .attribution import ModelAttributionMixin
 from .const import (
     DOMAIN,
     EVALUATION_LEAD_HOURS,
@@ -34,6 +33,7 @@ from .const import (
     EVALUATION_WINDOW_HOURS,
     UPDATE_SIGNAL,
 )
+from .model_entity import ModelEntityMixin
 from .price_output import PriceOutput
 from .tariffs import TariffSchedule
 from .time_slots import SLOT_MINUTES, parse_utc
@@ -69,7 +69,7 @@ class _Window:
     bias: float | None
 
 
-class ForecastEvaluationSensor(ModelAttributionMixin, SensorEntity):
+class ForecastEvaluationSensor(ModelEntityMixin, SensorEntity):
     """Mean absolute error of the day-ahead forecast, with the series behind it."""
 
     _attr_has_entity_name = True

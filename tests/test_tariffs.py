@@ -293,7 +293,7 @@ async def test_the_updater_adds_the_fetched_charges_to_the_tariffs() -> None:
     )
     with (
         patch.object(source, "async_update", side_effect=fetch),
-        patch.object(updater, "_notify") as notify,
+        patch.object(updater, "notify") as notify,
     ):
         # Started in the background (#291): nothing is fetched yet
         updater._update_tariff_changes()
