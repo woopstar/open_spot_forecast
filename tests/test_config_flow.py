@@ -234,7 +234,7 @@ async def test_the_training_window_is_configurable() -> None:
     schema = flow.async_show_form.call_args.kwargs["data_schema"].schema
     key = next(k for k in schema if str(k) == "training_days")
     assert key.default() == "180"
-    assert schema[key].config["options"] == ["30", "60", "90", "120", "180"]
+    assert schema[key].config["options"] == ["30", "60", "90", "120", "180", "365"]
 
     options = _options_flow()
     await options.async_step_init()
